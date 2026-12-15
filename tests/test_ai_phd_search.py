@@ -437,6 +437,114 @@ class TestAIPhDSearchCLI(TrackerTestCase):
         result = ai_phd_search.wait_for_cloudflare(mock_page, timeout_ms=500)
         self.assertFalse(result)
 
+    @patch('time.sleep')
+    def test_wait_for_cloudflare_waits_passively_first_two_checks_and_throttles_clicks(self, mock_sleep):
+        mock_frame = MagicMock()
+        mock_frame.url = "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/turnstile"
+        mock_checkbox = MagicMock()
+        mock_checkbox.count.return_value = 1
+        mock_frame.locator.return_value = mock_checkbox
+
+        # Clears after 2 passive loop checks (initial check + loop check 0 + loop check 1 -> clears on check 2)
+        mock_page = MagicMock()
+        mock_page.frames = [mock_frame]
+        mock_page.title.side_effect = [
+            "Just a moment...",  # initial check
+            "Just a moment...",  # loop attempt 0 (passive #1)
+            "Just a moment...",  # loop attempt 1 (passive #2)
+            "PhD Results",       # loop attempt 2 -> cleared before clicking
+        ]
+        mock_page.content.return_value = "<html><body><h1>PhD Results</h1></body></html>"
+
+        self.assertTrue(ai_phd_search.wait_for_cloudflare(mock_page, timeout_ms=10000))
+        mock_checkbox.first.click.assert_not_called()
+
+        # Stays challenged through attempts 0, 1, 2, 3 and clears on attempt 4 -> clicks once (at attempt 2, skipped at attempt 3)
+        mock_checkbox.first.click.reset_mock()
+        mock_page_active = MagicMock()
+        mock_page_active.frames = [mock_frame]
+        mock_page_active.title.side_effect = [
+            "Just a moment...",  # initial check
+            "Just a moment...",  # loop attempt 0 (passive #1)
+            "Just a moment...",  # loop attempt 1 (passive #2)
+            "Just a moment...",  # loop attempt 2 (click #1)
+            "Just a moment...",  # loop attempt 3 (throttled passive check)
+            "PhD Results",       # loop attempt 4 -> cleared
+        ]
+        mock_page_active.content.return_value = "<html><body><h1>PhD Results</h1></body></html>"
+
+        self.assertTrue(ai_phd_search.wait_for_cloudflare(mock_page_active, timeout_ms=10000))
+        self.assertEqual(mock_checkbox.first.click.call_count, 1)
+
+    @patch('ai_phd_search.wait_for_cloudflare', return_value=False)
+    @patch('ai_phd_search.get_target_url', return_value="https://www.findaphd.com/search")
+    def test_scrape_findaphd_page1_cloudflare_failure_closes_page_and_skips_scrape_runs(
+        self, mock_get_target_url, mock_wait_cf
+    ):
+        with ai_phd_search.db_session() as conn:
+            ai_phd_search.log_scrape_run(conn, "findaphd", "https://www.findaphd.com/search", 15, 218, 0)
+
+        mock_browser = MagicMock()
+        mock_context = mock_browser.new_context.return_value
+        mock_page = mock_context.new_page.return_value
+
+        with ai_phd_search.db_session() as conn:
+            with self.assertRaises(RuntimeError):
+                ai_phd_search.scrape_findaphd(conn, mock_browser)
+
+        mock_page.close.assert_called_once()
+        mock_context.close.assert_called_once()
+        runs = self.query("SELECT total_found FROM scrape_runs WHERE source = 'findaphd'")
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(runs[0]["total_found"], 218)
+
+    @patch('ai_phd_search.get_target_url', return_value="https://www.jobs.ac.uk/search")
+    def test_scrape_jobsacuk_closes_page_on_goto_error(self, mock_get_target_url):
+        mock_browser = MagicMock()
+        mock_context = mock_browser.new_context.return_value
+        mock_page = mock_context.new_page.return_value
+        mock_page.goto.side_effect = TimeoutError("Page.goto: Timeout 30000ms exceeded.")
+
+        with ai_phd_search.db_session() as conn:
+            with self.assertRaises(TimeoutError):
+                ai_phd_search.scrape_jobsacuk(conn, mock_browser)
+
+        mock_page.close.assert_called_once()
+        mock_context.close.assert_called_once()
+
+    @patch('sys.stderr', new_callable=io.StringIO)
+    @patch('ai_phd_search.scrape_jobsacuk')
+    @patch('ai_phd_search.scrape_findaphd')
+    @patch('ai_phd_search.sync_playwright')
+    def test_command_scrape_isolates_board_failures_commits_healthy_board_and_closes_browser(
+        self, mock_playwright, mock_findaphd, mock_jobsacuk, mock_stderr
+    ):
+        mock_p = MagicMock()
+        mock_playwright.return_value.__enter__.return_value = mock_p
+        mock_context = mock_p.chromium.launch_persistent_context.return_value
+
+        mock_findaphd.side_effect = RuntimeError("FindAPhD failed to clear Cloudflare on page 1")
+
+        def healthy_jobsacuk(conn, _ctx):
+            ai_phd_search.insert_job(conn, "jobs_ok_1", "Healthy PhD Job", "https://www.jobs.ac.uk/job/1", source="jobsacuk")
+            ai_phd_search.log_scrape_run(conn, "jobsacuk", "https://www.jobs.ac.uk/search", 1, 19, 1)
+            return (19, 1)
+
+        mock_jobsacuk.side_effect = healthy_jobsacuk
+
+        with self.assertRaises(SystemExit) as cm:
+            ai_phd_search.command_scrape()
+
+        self.assertEqual(cm.exception.code, 1)
+        mock_findaphd.assert_called_once()
+        mock_jobsacuk.assert_called_once()
+        mock_context.close.assert_called_once()
+        self.assertIsNotNone(self.job("jobs_ok_1"))
+        runs = self.query("SELECT total_found FROM scrape_runs WHERE source = 'jobsacuk'")
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(runs[0]["total_found"], 19)
+        self.assertIn("[FAILED: findaphd]", mock_stderr.getvalue())
+
     @patch('ai_phd_search.cffi_requests', None)
     @patch('time.sleep')
     @patch('ai_phd_search.get_target_url')

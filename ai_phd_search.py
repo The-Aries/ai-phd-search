@@ -788,6 +788,13 @@ def _is_page_on_cloudflare(page_obj):
 
     return False
 
+def _safe_close(obj):
+    if obj is not None:
+        try:
+            obj.close()
+        except Exception:
+            pass
+
 def wait_for_cloudflare(page_obj, timeout_ms=45000):
     if not _is_page_on_cloudflare(page_obj):
         return True
@@ -801,9 +808,8 @@ def wait_for_cloudflare(page_obj, timeout_ms=45000):
             time.sleep(2)
             return True
 
-        attempt += 1
         # Wait passively on first 2 checks so non-interactive Turnstile can auto-resolve untouched
-        if attempt >= 2:
+        if attempt >= 2 and attempt % 2 == 0:
             try:
                 for frame in page_obj.frames:
                     if "challenges.cloudflare.com" in frame.url:
@@ -815,6 +821,7 @@ def wait_for_cloudflare(page_obj, timeout_ms=45000):
             except Exception:
                 pass
 
+        attempt += 1
         time.sleep(1.5)
 
     print("[AntiBot] Warning: Cloudflare challenge did not resolve within timeout.", file=sys.stderr)
@@ -834,161 +841,165 @@ def scrape_findaphd(conn, browser_or_context):
         context = browser_or_context
 
     page_obj = context.new_page()
-
-    page = 1
-    pages_scanned = 0
-    new_total = 0
-    seen_this_run = set()
-    while True:
-        url = base_url if page == 1 else f"{base_url}&PG={page}"
-        print(f"[FindAPhD] Scraping search page {page}...", file=sys.stderr)
-        page_obj.goto(url, wait_until="domcontentloaded")
-        try:
-            page_obj.wait_for_load_state("load", timeout=10000)
-        except Exception:
-            pass
-        page_obj.wait_for_timeout(2000)
-
-        # Cloudflare Turnstile challenge gate
-        cleared = wait_for_cloudflare(page_obj, timeout_ms=45000)
-        if not cleared:
-            print(f"[FindAPhD] Cloudflare challenge unresolved on page {page}. Halting scraper.", file=sys.stderr)
-            break
-        pages_scanned += 1
-
-        html = None
-        for attempt in range(3):
+    try:
+        page = 1
+        pages_scanned = 0
+        new_total = 0
+        seen_this_run = set()
+        while True:
+            url = base_url if page == 1 else f"{base_url}&PG={page}"
+            print(f"[FindAPhD] Scraping search page {page}...", file=sys.stderr)
+            page_obj.goto(url, wait_until="domcontentloaded")
             try:
-                html = page_obj.content()
-                break
+                page_obj.wait_for_load_state("load", timeout=10000)
             except Exception:
-                page_obj.wait_for_timeout(2000)
-        if html is None:
-            html = page_obj.content()
+                pass
+            page_obj.wait_for_timeout(2000)
 
-        soup = BeautifulSoup(html, "html.parser")
-        results = soup.find_all("a", href=lambda x: x and ("/phds/project/" in x or "/phds/program" in x))
+            # Cloudflare Turnstile challenge gate
+            cleared = wait_for_cloudflare(page_obj, timeout_ms=45000)
+            if not cleared:
+                print(f"[FindAPhD] Cloudflare challenge unresolved on page {page}. Halting scraper.", file=sys.stderr)
+                break
+            pages_scanned += 1
 
-        if not results:
-            page_title = page_obj.title().lower()
-            if any(ind in page_title for ind in ["just a moment", "attention required", "checking your browser"]):
-                print(f"[FindAPhD] Blocked by Cloudflare on page {page}. Stopping pagination.", file=sys.stderr)
-            else:
-                print(f"[FindAPhD] No results found on page {page}. Stopping pagination.", file=sys.stderr)
-            break
-
-        page_job_ids = set()
-        new_on_page = 0
-        for link_elem in results:
-            href = link_elem["href"]
-            job_url = href if href.startswith("http") else f"https://www.findaphd.com{href if href.startswith('/') else '/' + href}"
-            card = link_elem.find_parent("div", class_=lambda x: x and "row" in x)
-            title = clean_job_title(link_elem.text, link_elem=link_elem, card=card)
-            if not title:
-                continue
-            job_id = href.split("?")[-1] if "?" in href else href.strip("/")
-            snippet = card.text.strip().replace("\n", " ") if card else "No snippet available."
-
-            page_job_ids.add(job_id)
-            if insert_job(
-                conn, job_id, title, job_url, source="findaphd", description=snippet,
-                deadline=parse_deadline(snippet), needs_full_description=True,
-            ):
-                new_on_page += 1
-        conn.commit()
-        new_total += new_on_page
-
-        if not page_job_ids or page_job_ids.issubset(seen_this_run):
-            print(f"[FindAPhD] No new listings on page {page} compared to current session. Reached end of pagination.", file=sys.stderr)
-            break
-
-        print(f"[FindAPhD] Page {page}: {len(page_job_ids)} listings found ({new_on_page} new to database).", file=sys.stderr)
-        seen_this_run.update(page_job_ids)
-        page += 1
-
-    log_scrape_run(conn, "findaphd", base_url, pages_scanned, len(seen_this_run), new_total)
-    conn.commit()
-
-    # Initialise fast curl_cffi session with persistent browser cookies if available
-    curl_session = None
-    if cffi_requests:
-        try:
-            cookies = {c['name']: c['value'] for c in context.cookies()}
-            ua = page_obj.evaluate("navigator.userAgent")
-            curl_session = cffi_requests.Session(impersonate="chrome131")
-            curl_session.cookies.update(cookies)
-            curl_session.headers.update({"User-Agent": ua})
-        except Exception as e:
-            print(f"[FindAPhD] Warning: Could not initialise curl_cffi session ({e}), falling back to browser.", file=sys.stderr)
-
-    def _apply_findaphd_detail(job_id, raw_html):
-        desc_text = sanitise_html_text(raw_html)
-        if not desc_text or is_cloudflare_blocked_text(desc_text):
-            return False
-        meta = extract_findaphd_metadata(raw_html)
-        fields = {"description": desc_text, "needs_full_description": False}
-        if meta["institution"]:
-            fields["institution"] = meta["institution"]
-        dl = meta["deadline"] or parse_deadline(desc_text)
-        if dl:
-            fields["deadline"] = dl
-        update_job(conn, job_id, **fields)
-        if meta["supervisors"]:
-            sup_entries = [
-                {"name": s, "institution": meta["institution"], "department": meta["department"]}
-                for s in meta["supervisors"]
-            ]
-            link_supervisors_for_job(conn, job_id, sup_entries, default_institution=meta["institution"])
-        conn.commit()
-        return True
-
-    rows = conn.execute(
-        "SELECT id, url, status, description, needs_full_description FROM jobs WHERE url LIKE '%findaphd%' ORDER BY rowid"
-    ).fetchall()
-    for row in rows:
-        needs_desc = (
-            (row["status"] == "unreviewed" and row["needs_full_description"])
-            or is_cloudflare_blocked_text(row["description"] or "")
-        )
-        if not needs_desc:
-            continue
-        job_id, job_url = row["id"], row["url"]
-        print(f"[FindAPhD] Fetching full description for {job_url}...", file=sys.stderr)
-        description_extracted = False
-
-        # Fast Description Fetching via TLS Fingerprinting (curl_cffi)
-        if curl_session:
-            try:
-                time.sleep(random.uniform(0.5, 1.5))
-                resp = curl_session.get(job_url, timeout=12)
-                if resp.status_code == 200 and not is_cloudflare_blocked_text(resp.text):
-                    description_extracted = _apply_findaphd_detail(job_id, resp.text)
-                elif resp.status_code in (403, 503):
-                    curl_session = None
-            except Exception as e:
-                print(f"[FindAPhD] curl_cffi fetch failed ({e}), falling back to browser...", file=sys.stderr)
-                curl_session = None
-
-        # Fallback to browser navigation if curl_cffi did not extract description
-        if not description_extracted:
-            try:
-                time.sleep(random.uniform(1.5, 3.0))
-                page_obj.goto(job_url, wait_until="domcontentloaded")
-                wait_for_cloudflare(page_obj, timeout_ms=20000)
+            html = None
+            for attempt in range(3):
                 try:
-                    page_obj.wait_for_selector(".phd-sections__description, .phd-project-description, .project-description, .phd-programme-description, .programme-description, .course-description, .instProgDesc", timeout=4000)
+                    html = page_obj.content()
+                    break
                 except Exception:
-                    pass
-                page_obj.evaluate("window.scrollBy(0, 500)")
-                time.sleep(0.5)
-                _apply_findaphd_detail(job_id, page_obj.content())
-            except Exception as e:
-                print(f"[FindAPhD] Failed to fetch {job_url}: {e}", file=sys.stderr)
+                    page_obj.wait_for_timeout(2000)
+            if html is None:
+                html = page_obj.content()
 
-    page_obj.close()
-    if owns_context:
-        context.close()
-    return (len(seen_this_run), new_total)
+            soup = BeautifulSoup(html, "html.parser")
+            results = soup.find_all("a", href=lambda x: x and ("/phds/project/" in x or "/phds/program" in x))
+
+            if not results:
+                page_title = page_obj.title().lower()
+                if any(ind in page_title for ind in ["just a moment", "attention required", "checking your browser"]):
+                    print(f"[FindAPhD] Blocked by Cloudflare on page {page}. Stopping pagination.", file=sys.stderr)
+                else:
+                    print(f"[FindAPhD] No results found on page {page}. Stopping pagination.", file=sys.stderr)
+                break
+
+            page_job_ids = set()
+            new_on_page = 0
+            for link_elem in results:
+                href = link_elem["href"]
+                job_url = href if href.startswith("http") else f"https://www.findaphd.com{href if href.startswith('/') else '/' + href}"
+                card = link_elem.find_parent("div", class_=lambda x: x and "row" in x)
+                title = clean_job_title(link_elem.text, link_elem=link_elem, card=card)
+                if not title:
+                    continue
+                job_id = href.split("?")[-1] if "?" in href else href.strip("/")
+                snippet = card.text.strip().replace("\n", " ") if card else "No snippet available."
+
+                page_job_ids.add(job_id)
+                if insert_job(
+                    conn, job_id, title, job_url, source="findaphd", description=snippet,
+                    deadline=parse_deadline(snippet), needs_full_description=True,
+                ):
+                    new_on_page += 1
+            conn.commit()
+            new_total += new_on_page
+
+            if not page_job_ids or page_job_ids.issubset(seen_this_run):
+                print(f"[FindAPhD] No new listings on page {page} compared to current session. Reached end of pagination.", file=sys.stderr)
+                break
+
+            print(f"[FindAPhD] Page {page}: {len(page_job_ids)} listings found ({new_on_page} new to database).", file=sys.stderr)
+            seen_this_run.update(page_job_ids)
+            page += 1
+
+        if pages_scanned == 0:
+            raise RuntimeError("FindAPhD failed to clear Cloudflare on page 1")
+
+        log_scrape_run(conn, "findaphd", base_url, pages_scanned, len(seen_this_run), new_total)
+        conn.commit()
+
+        # Initialise fast curl_cffi session with persistent browser cookies if available
+        curl_session = None
+        if cffi_requests:
+            try:
+                cookies = {c['name']: c['value'] for c in context.cookies()}
+                ua = page_obj.evaluate("navigator.userAgent")
+                curl_session = cffi_requests.Session(impersonate="chrome131")
+                curl_session.cookies.update(cookies)
+                curl_session.headers.update({"User-Agent": ua})
+            except Exception as e:
+                print(f"[FindAPhD] Warning: Could not initialise curl_cffi session ({e}), falling back to browser.", file=sys.stderr)
+
+        def _apply_findaphd_detail(job_id, raw_html):
+            desc_text = sanitise_html_text(raw_html)
+            if not desc_text or is_cloudflare_blocked_text(desc_text):
+                return False
+            meta = extract_findaphd_metadata(raw_html)
+            fields = {"description": desc_text, "needs_full_description": False}
+            if meta["institution"]:
+                fields["institution"] = meta["institution"]
+            dl = meta["deadline"] or parse_deadline(desc_text)
+            if dl:
+                fields["deadline"] = dl
+            update_job(conn, job_id, **fields)
+            if meta["supervisors"]:
+                sup_entries = [
+                    {"name": s, "institution": meta["institution"], "department": meta["department"]}
+                    for s in meta["supervisors"]
+                ]
+                link_supervisors_for_job(conn, job_id, sup_entries, default_institution=meta["institution"])
+            conn.commit()
+            return True
+
+        rows = conn.execute(
+            "SELECT id, url, status, description, needs_full_description FROM jobs WHERE url LIKE '%findaphd%' ORDER BY rowid"
+        ).fetchall()
+        for row in rows:
+            needs_desc = (
+                (row["status"] == "unreviewed" and row["needs_full_description"])
+                or is_cloudflare_blocked_text(row["description"] or "")
+            )
+            if not needs_desc:
+                continue
+            job_id, job_url = row["id"], row["url"]
+            print(f"[FindAPhD] Fetching full description for {job_url}...", file=sys.stderr)
+            description_extracted = False
+
+            # Fast Description Fetching via TLS Fingerprinting (curl_cffi)
+            if curl_session:
+                try:
+                    time.sleep(random.uniform(0.5, 1.5))
+                    resp = curl_session.get(job_url, timeout=12)
+                    if resp.status_code == 200 and not is_cloudflare_blocked_text(resp.text):
+                        description_extracted = _apply_findaphd_detail(job_id, resp.text)
+                    elif resp.status_code in (403, 503):
+                        curl_session = None
+                except Exception as e:
+                    print(f"[FindAPhD] curl_cffi fetch failed ({e}), falling back to browser...", file=sys.stderr)
+                    curl_session = None
+
+            # Fallback to browser navigation if curl_cffi did not extract description
+            if not description_extracted:
+                try:
+                    time.sleep(random.uniform(1.5, 3.0))
+                    page_obj.goto(job_url, wait_until="domcontentloaded")
+                    wait_for_cloudflare(page_obj, timeout_ms=20000)
+                    try:
+                        page_obj.wait_for_selector(".phd-sections__description, .phd-project-description, .project-description, .phd-programme-description, .programme-description, .course-description, .instProgDesc", timeout=4000)
+                    except Exception:
+                        pass
+                    page_obj.evaluate("window.scrollBy(0, 500)")
+                    time.sleep(0.5)
+                    _apply_findaphd_detail(job_id, page_obj.content())
+                except Exception as e:
+                    print(f"[FindAPhD] Failed to fetch {job_url}: {e}", file=sys.stderr)
+
+        return (len(seen_this_run), new_total)
+    finally:
+        _safe_close(page_obj)
+        if owns_context:
+            _safe_close(context)
 
 def scrape_jobsacuk(conn, browser_or_context):
     base_url = get_target_url("JobsAcUk_URL")
@@ -1004,70 +1015,71 @@ def scrape_jobsacuk(conn, browser_or_context):
         context = browser_or_context
 
     page_obj = context.new_page()
+    try:
+        start_index = 1
+        pages_scanned = 0
+        new_jobs = {}
+        seen_this_run = set()
 
-    start_index = 1
-    pages_scanned = 0
-    new_jobs = {}
-    seen_this_run = set()
+        while True:
+            url = base_url if start_index == 1 else f"{base_url}&pageSize=25&startIndex={start_index}"
+            print(f"[JobsAcUk] Scraping search page (startIndex {start_index})...", file=sys.stderr)
+            page_obj.goto(url, wait_until="domcontentloaded")
+            time.sleep(random.uniform(3, 6))
+            pages_scanned += 1
 
-    while True:
-        url = base_url if start_index == 1 else f"{base_url}&pageSize=25&startIndex={start_index}"
-        print(f"[JobsAcUk] Scraping search page (startIndex {start_index})...", file=sys.stderr)
-        page_obj.goto(url, wait_until="domcontentloaded")
-        time.sleep(random.uniform(3, 6))
-        pages_scanned += 1
+            links = page_obj.locator('a[href^="/job/"]').all()
+            if not links:
+                print(f"[JobsAcUk] No results found on startIndex {start_index}. Stopping pagination.", file=sys.stderr)
+                break
 
-        links = page_obj.locator('a[href^="/job/"]').all()
-        if not links:
-            print(f"[JobsAcUk] No results found on startIndex {start_index}. Stopping pagination.", file=sys.stderr)
-            break
+            page_job_ids = set()
+            new_on_page = 0
+            for link in links:
+                href = link.get_attribute("href")
+                title = link.inner_text().strip()
+                if not href or not title:
+                    continue
+                full_url = f"https://www.jobs.ac.uk{href}"
+                job_id = href.split('/')[2] if len(href.split('/')) > 2 else href
+                page_job_ids.add(job_id)
+                if job_id not in new_jobs and not job_exists(conn, job_id):
+                    new_jobs[job_id] = {"title": title, "url": full_url}
+                    new_on_page += 1
 
-        page_job_ids = set()
-        new_on_page = 0
-        for link in links:
-            href = link.get_attribute("href")
-            title = link.inner_text().strip()
-            if not href or not title:
-                continue
-            full_url = f"https://www.jobs.ac.uk{href}"
-            job_id = href.split('/')[2] if len(href.split('/')) > 2 else href
-            page_job_ids.add(job_id)
-            if job_id not in new_jobs and not job_exists(conn, job_id):
-                new_jobs[job_id] = {"title": title, "url": full_url}
-                new_on_page += 1
+            if not page_job_ids or page_job_ids.issubset(seen_this_run):
+                print(f"[JobsAcUk] StartIndex {start_index} contains only previously seen listings from current session. Reached end of pagination.", file=sys.stderr)
+                break
 
-        if not page_job_ids or page_job_ids.issubset(seen_this_run):
-            print(f"[JobsAcUk] StartIndex {start_index} contains only previously seen listings from current session. Reached end of pagination.", file=sys.stderr)
-            break
+            print(f"[JobsAcUk] StartIndex {start_index}: {len(page_job_ids)} listings found ({new_on_page} new to database).", file=sys.stderr)
+            seen_this_run.update(page_job_ids)
+            start_index += 25
 
-        print(f"[JobsAcUk] StartIndex {start_index}: {len(page_job_ids)} listings found ({new_on_page} new to database).", file=sys.stderr)
-        seen_this_run.update(page_job_ids)
-        start_index += 25
+        for job_id, job in new_jobs.items():
+            print(f"[JobsAcUk] Fetching full description for {job['url']}...", file=sys.stderr)
+            description, deadline = "Failed to fetch.", None
+            try:
+                page_obj.goto(job["url"], wait_until="domcontentloaded")
+                page_obj.evaluate("window.scrollBy(0, 500)")
+                time.sleep(random.uniform(2, 4))
+                page_obj.evaluate("window.scrollBy(0, 500)")
+                clean_desc = sanitise_html_text(page_obj.content())
+                description = clean_desc if clean_desc else "Failed to extract description."
+                deadline = parse_deadline(clean_desc)
+            except Exception as e:
+                print(f"[JobsAcUk] Failed to fetch {job['url']}: {e}", file=sys.stderr)
+            insert_job(conn, job_id, job["title"], job["url"], source="jobsacuk", description=description, deadline=deadline)
+            conn.commit()
+            time.sleep(random.uniform(5, 10))
 
-    for job_id, job in new_jobs.items():
-        print(f"[JobsAcUk] Fetching full description for {job['url']}...", file=sys.stderr)
-        description, deadline = "Failed to fetch.", None
-        try:
-            page_obj.goto(job["url"], wait_until="domcontentloaded")
-            page_obj.evaluate("window.scrollBy(0, 500)")
-            time.sleep(random.uniform(2, 4))
-            page_obj.evaluate("window.scrollBy(0, 500)")
-            clean_desc = sanitise_html_text(page_obj.content())
-            description = clean_desc if clean_desc else "Failed to extract description."
-            deadline = parse_deadline(clean_desc)
-        except Exception as e:
-            print(f"[JobsAcUk] Failed to fetch {job['url']}: {e}", file=sys.stderr)
-        insert_job(conn, job_id, job["title"], job["url"], source="jobsacuk", description=description, deadline=deadline)
+        log_scrape_run(conn, "jobsacuk", base_url, pages_scanned, len(seen_this_run), len(new_jobs))
         conn.commit()
-        time.sleep(random.uniform(5, 10))
 
-    log_scrape_run(conn, "jobsacuk", base_url, pages_scanned, len(seen_this_run), len(new_jobs))
-    conn.commit()
-
-    page_obj.close()
-    if owns_context:
-        context.close()
-    return (len(seen_this_run), len(new_jobs))
+        return (len(seen_this_run), len(new_jobs))
+    finally:
+        _safe_close(page_obj)
+        if owns_context:
+            _safe_close(context)
 
 def _clean_stale_singleton_locks(profile_dir, force=False):
     """Removes stale Chrome SingletonLock/Socket/Cookie files in profile_dir.
@@ -1105,6 +1117,10 @@ def command_scrape():
         "no_viewport": True,
     }
 
+    failed_boards = []
+    res_find = (0, 0)
+    res_jobs = (0, 0)
+
     with db_session() as conn, sync_playwright() as p:
         try:
             browser_or_context = p.chromium.launch_persistent_context(channel="chrome", **launch_kwargs)
@@ -1126,10 +1142,21 @@ def command_scrape():
                 print(f"[Scraper] Error: Failed to launch system Google Chrome: {chrome_err}", file=sys.stderr)
                 raise
 
-        res_find = scrape_findaphd(conn, browser_or_context)
-        res_jobs = scrape_jobsacuk(conn, browser_or_context)
-        browser_or_context.close()
+        try:
+            try:
+                res_find = scrape_findaphd(conn, browser_or_context)
+            except Exception as find_err:
+                failed_boards.append("findaphd")
+                print(f"[Scraper] Error scraping FindAPhD: {find_err}", file=sys.stderr)
+            try:
+                res_jobs = scrape_jobsacuk(conn, browser_or_context)
+            except Exception as jobs_err:
+                failed_boards.append("jobsacuk")
+                print(f"[Scraper] Error scraping jobs.ac.uk: {jobs_err}", file=sys.stderr)
+        finally:
+            _safe_close(browser_or_context)
 
+    failed_suffix = f" [FAILED: {', '.join(failed_boards)}]" if failed_boards else ""
     if (
         isinstance(res_find, tuple) and len(res_find) == 2
         and isinstance(res_jobs, tuple) and len(res_jobs) == 2
@@ -1140,11 +1167,14 @@ def command_scrape():
         total_new = new_f + new_j
         print(
             f"Scraping complete: {total_found} scraped ({found_f} findaphd, {found_j} jobsacuk), "
-            f"{total_new} new ingested.",
+            f"{total_new} new ingested.{failed_suffix}",
             file=sys.stderr,
         )
     else:
-        print("Scraping complete.", file=sys.stderr)
+        print(f"Scraping complete.{failed_suffix}", file=sys.stderr)
+
+    if failed_boards:
+        sys.exit(1)
 
 def _supervisor_label(sup):
     return sup["name"] + (f" ({sup['institution']})" if sup.get("institution") else "")
