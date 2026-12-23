@@ -2,8 +2,10 @@ import os
 import sys
 import io
 import json
+import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from unittest.mock import patch, MagicMock
 from bs4 import BeautifulSoup
 
@@ -42,6 +44,14 @@ class TestSchemaAndDataLayer(TrackerTestCase):
         names = {r["name"] for r in self.query("SELECT name FROM sqlite_master WHERE type='table'")}
         for table in ("jobs", "supervisors", "job_supervisors", "timeline", "scrape_runs"):
             self.assertIn(table, names)
+
+    def test_schema_is_created_atomically(self):
+        path = os.path.join(self.tmp_dir.name, "broken.db")
+        with patch('ai_phd_search.SCHEMA', ai_phd_search.SCHEMA + "CREATE TABLE broken (;"):
+            with self.assertRaises(sqlite3.OperationalError):
+                ai_phd_search.connect_db(path)
+        with closing(sqlite3.connect(path)) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()[0], 0)
 
     def test_foreign_keys_enabled(self):
         with ai_phd_search.db_session() as conn:

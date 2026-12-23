@@ -140,7 +140,8 @@ def connect_db(path=None):
     conn = sqlite3.connect(path or DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
-    conn.executescript(SCHEMA)
+    # One transaction: committing each CREATE separately costs seconds on spinning disks.
+    conn.executescript(f"BEGIN;{SCHEMA}COMMIT;")
     conn.execute(
         "INSERT OR IGNORE INTO job_postings (job_id, source, external_id, url, scraped_at) "
         "SELECT id, source, id, url, created_at FROM jobs"
