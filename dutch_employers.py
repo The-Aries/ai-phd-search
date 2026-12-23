@@ -1,0 +1,465 @@
+"""PhD vacancies published on Dutch employers' own public career sites."""
+
+import datetime as dt
+import html
+import json
+import re
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
+from urllib.error import HTTPError
+from urllib.parse import unquote, urljoin, urlsplit
+
+from bs4 import BeautifulSoup
+
+import netherlands
+from german_universities import PublicReader, normalized
+
+SOURCE = "dutch_employer"
+MIN_FULL_TEXT = 600
+MAX_PAGES = 30
+MAX_AD_FAILURES = 3
+
+# kind "feed":    SuccessFactors job feed that already contains every full ad.
+#      "list":    server-rendered result pages; "page" is the query for page/offset n.
+#      "sitemap": the site's own sitemap or RSS feed, for boards whose result list needs JavaScript.
+#      "recruitee": the public offers feed behind a Recruitee career site.
+# "id" captures a stable vacancy ID from the ad path. "body" is only needed where the ad has no
+# complete schema.org JobPosting. "phd" marks cards the employer itself categorizes as PhD, and
+# "date" is the card's closing-date element. "text_date" prefers the date shown on the page.
+EMPLOYERS = (
+    {"key": "tudelft", "name": "Delft University of Technology (TU Delft)", "kind": "feed",
+     "url": "https://careers.tudelft.nl/sitemal.xml",
+     "dates": "https://careers.tudelft.nl/go/All-jobs/9021002/{}/?q=&sortColumn=referencedate&sortDirection=desc",
+     "step": 100},
+    {"key": "leiden", "name": "Leiden University", "kind": "feed",
+     "url": "https://careers.universiteitleiden.nl/sitemal.xml"},
+    {"key": "maastricht", "name": "Maastricht University (UM)", "kind": "feed",
+     "url": "https://vacancies.maastrichtuniversity.nl/sitemal.xml",
+     "dates": "https://vacancies.maastrichtuniversity.nl/go/All-jobs/8842002/{}/", "step": 25},
+    {"key": "knaw", "name": "Royal Netherlands Academy of Arts and Sciences (KNAW)", "kind": "feed",
+     "url": "https://vacatures.knaw.nl/sitemal.xml"},
+    {"key": "tue", "name": "Eindhoven University of Technology (TU/e)", "kind": "list",
+     "url": "https://tue.varbi.com/en/", "id": r"/en/what:job/jobID:(\d+)/", "body": ".content-wrap",
+     "card": "tr", "date": ".pos-ends"},
+    {"key": "eur", "name": "Erasmus University Rotterdam (EUR)", "kind": "list",
+     "url": "https://www.eur.nl/en/working-at-eur/vacancies/overview", "page": "page={}",
+     "id": r"/en/working-at-eur/vacancies/(?!overview$)([^/]+)", "body": "main"},
+    {"key": "rug", "name": "University of Groningen", "kind": "list",
+     "url": "https://werkenbij.rug.nl/en/all-vacancies/", "id": r"/vacature/([^/]+)/",
+     "body": "main, #content", "card": ".vacature", "phd": r'functiesoort_en="PhD"'},
+    {"key": "radboud", "name": "Radboud University", "kind": "list",
+     "url": "https://www.ru.nl/en/working-at/job-opportunities",
+     "id": r"/en/working-at/job-opportunities/([^/]+)", "body": ".region--content"},
+    {"key": "uva", "name": "University of Amsterdam (UvA)", "kind": "sitemap",
+     "url": "https://werkenbij.uva.nl/sitemap.xml", "id": r"/(?:en/vacancies|vacatures)/.+-(\d+)"},
+    {"key": "utwente", "name": "University of Twente (UT)", "kind": "list",
+     "url": "https://utwentecareers.nl/en/vacancies/", "id": r"/en/vacancies/(\d+)/[^/]+/",
+     "card": "li[data-category]", "phd": r'data-category="PR"'},
+    {"key": "uu", "name": "Utrecht University", "kind": "list",
+     "url": "https://www.uu.nl/en/organisation/working-at-utrecht-university/jobs",
+     "id": r"/en/organisation/working-at-utrecht-university/jobs/([^/]+)"},
+    {"key": "vu", "name": "Vrije Universiteit Amsterdam (VU)", "kind": "sitemap",
+     "url": "https://werkenbij.vu.nl/sitemap.xml", "id": r"/vacatures/.+-(\d+)"},
+    {"key": "amsterdamumc", "name": "Amsterdam UMC", "kind": "sitemap",
+     "url": "https://werkenbij.amsterdamumc.org/sitemap.xml", "id": r"/(?:nl|en)/vacatures/[^/]+/([^/]+)"},
+    {"key": "erasmusmc", "name": "Erasmus MC (University Medical Center Rotterdam)", "kind": "sitemap",
+     "url": "https://www.werkenbijerasmusmc.nl/sitemap.xml", "id": r"/(?:vacature|en/vacancy)/(\d+)/[^/]+",
+     "body": "main", "text_date": True},  # Its structured date is one day after the displayed one.
+    {"key": "lumc", "name": "Leiden University Medical Center (LUMC)", "kind": "sitemap",
+     "url": "https://www.lumc.nl/rss/vacatures", "id": r"/over-het-lumc/werken-bij/vacatures/([^/]+)/", "body": "main"},
+    {"key": "mumc", "name": "Maastricht Universitair medisch Centrum+ (MUMC+)", "kind": "list",
+     "url": "https://www.werkenbijmumc.nl/vacatures", "page": "page={}", "id": r"/vacatures/(\d+)"},
+    {"key": "radboudumc", "name": "Radboud University Medical Center (Radboudumc)", "kind": "sitemap",
+     "url": "https://www.werkenbijradboudumc.nl/sitemap.xml", "id": r"/vacatures/.+-(\d+)"},
+    {"key": "umcg", "name": "University Medical Centre Groningen (UMCG)", "kind": "list",
+     "url": "https://werkenbijumcg.nl/vacatures", "page": "delta=100&start={}", "first": 1,
+     "id": r"/-/vacatures/.+/([\w-]+)"},
+    {"key": "umcu", "name": "University Medical Center Utrecht (UMC Utrecht)", "kind": "sitemap",
+     "url": "https://www.werkenbijumcutrecht.nl/sitemap.xml", "id": r"/vacatures/(?:.+/)?[^/]+-(\d{4}-\d+)"},
+    {"key": "cwi", "name": "Centrum Wiskunde en Informatica (CWI)", "kind": "list",
+     "url": "https://www.cwi.nl/en/jobs/vacancies/", "id": r"/en/jobs/vacancies/(\d+)/", "body": "main.content"},
+    {"key": "amolf", "name": "AMOLF", "kind": "list",
+     "url": "https://www.amolf.nl/careers/vacancy-overview/", "id": r"/vacancy/(\d+)/", "body": "main"},
+    {"key": "arcnl", "name": "ARCNL", "kind": "list",
+     "url": "https://www.arcnl.nl/careers/vacancies/", "id": r"/jobs/(\d+)/", "body": "main"},
+    {"key": "astron", "name": "ASTRON", "kind": "recruitee", "url": "https://astron1.recruitee.com/api/offers/"},
+    {"key": "differ", "name": "DIFFER", "kind": "list",
+     "url": "https://www.differ.nl/vacancies", "id": r"/vacancies/(\d+)", "body": "section.section-main"},
+    {"key": "nikhef", "name": "Nikhef", "kind": "list",
+     "url": "https://jobs.nikhef.nl/", "id": r"/jobs/.+-(\d+)/", "body": "article.job"},
+    {"key": "sron", "name": "SRON", "kind": "list",
+     "url": "https://werkenbijsron.nl/en/our-vacancies/", "id": r"/en/vacancies/([^/]+)/", "body": "main"},
+    {"key": "tno", "name": "TNO", "kind": "list",
+     "url": "https://www.tno.nl/en/careers/vacancies/", "page": "pager_page={}",
+     "id": r"/en/careers/vacancies/(\d{4}/\d{2}/[^/]+)/", "body": "main"},
+)
+
+MONTHS = {name: number for number, names in enumerate((
+    "january januari jan", "february februari feb", "march maart mar mrt", "april apr", "may mei",
+    "june juni jun", "july juli jul", "august augustus aug", "september sept sep",
+    "october oktober oct okt", "november nov", "december dec"), 1) for name in names.split()}
+_DATE = (r"(?P<iso>\d{4}-\d{2}-\d{2})|(?P<d>\d{1,2})(?:st|nd|rd|th)?[\s/.-]+(?:of\s+)?(?P<m>[a-z]+|\d{1,2})[,.]?[\s/.-]+(?P<y>\d{4})"
+         r"|(?P<m2>[a-z]+)\s+(?P<d2>\d{1,2})(?:st|nd|rd|th)?,?\s+(?P<y2>\d{4})")
+# A labelled application deadline only: starting dates and interview dates must never match.
+DEADLINE = re.compile(
+    r"\b(?:(?:application |the )?deadline(?: for (?:this |the )?(?:applications?|applying|vacancy|submissions?))?(?: is| was)?(?: on)?"
+    r"|closing date(?: for applications)?(?: is)?|closes on|(?:please )?apply (?:by|before|until|no later than|not later than)"
+    r"|applications? (?:received |submitted |should be submitted |must be submitted )?(?:until|by|before|no later than)|sluit(?:ingsdatum(?: is)?| op)|deadline voor sollicit\w+(?: is)?"
+    r"|(?:solliciteer|reageer|solliciteren|reageren)(?: op deze vacature)?(?: kan)?(?: uiterlijk)?(?: voor| tot(?: en met| uiterlijk)?| uiterlijk| t/m)?)"
+    r"\s*[:\-–]?\s*(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+|(?:maan|dins|woens|donder|vrij|zater|zon)dag\s+)?(?:" + _DATE + ")",
+    re.I)
+
+
+def is_doctoral(title):
+    """Whether a title names a PhD position rather than a postdoc or PhD support staff."""
+    if not netherlands.DOCTORAL.search(title) or re.search(
+        r"\bph\.?d[\s-]+(?:office\w*|coordinator|programme (?:officer|manager|coordinator)|advis\w+|council|support)\b", title, re.I,
+    ):
+        return False
+    return not netherlands.POSTDOC.search(title) or bool(re.search(
+        r"ph\.?d\W*(?:\w+\W+)?(?:/|\bor\b|\band\b|\bof\b|\ben\b|&)\s*post-?\s?doc|post-?\s?doc\w*\s*(?:/|\bor\b|\band\b|\bof\b|\ben\b|&)\s*(?:a\s+)?ph\.?d", title, re.I))
+
+
+def subject(title):
+    """A title without the wording that differs between copies of one ad ("PhD position in", "1.0 FTE")."""
+    words = re.sub(r"\(?\b\d+[.,]\d+\s*fte\b\)?|\(?\b[mfvx](?:\s*/\s*[mfvx]){1,3}\b\)?", " ", title, flags=re.I)
+    words = re.sub(r"^(?:\W*\b(?:fully|funded|vacancy|phd|ph\.d\.?|doctoral|promovend(?:us|a)|positions?|positie|candidates?|kandidaat|"
+                   r"students?|researcher|project|in|on|the|a|for|within)\b)+", " ", normalized(words))
+    return normalized(words) or normalized(title)
+
+
+def text_deadline(text):
+    for match in DEADLINE.finditer(text):
+        if match["iso"]:
+            values = match["iso"].split("-")
+        else:
+            month = (match["m"] or match["m2"]).casefold()
+            values = (match["y"] or match["y2"], MONTHS.get(month, month), match["d"] or match["d2"])
+        try:
+            return dt.date(*map(int, values)).isoformat()
+        except ValueError:
+            continue
+    return None
+
+
+def plain_text(markup):
+    soup = BeautifulSoup(markup, "html.parser")
+    for tag in soup.select("script, style, noscript, nav, form, svg"):
+        tag.decompose()
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(
+        line for line in (part.strip() for part in soup.get_text("\n").splitlines()) if line))
+
+
+def posting(config, identifier, url, title, **fields):
+    return {"job_id": f"nl_{config['key']}_{identifier}", "source": SOURCE, "url": url,
+            "title": " ".join(title.split()), "institution": config["name"], "location": "", **fields}
+
+
+def read_dates(read, config):
+    """Closing dates that a SuccessFactors result table shows but its feed omits."""
+    dates = {}
+    for page in range(MAX_PAGES):
+        url = config["dates"].format(page * config["step"])
+        soup = BeautifulSoup(read(url), "html.parser")
+        found = {}
+        for row in soup.select("tr.data-row"):
+            anchor, cell = row.select_one("a[href*='/job/']"), row.select_one("td[headers~=hdrShifttype]")
+            match = re.search(r"/(\d+)/?$", anchor["href"]) if anchor else None
+            date = text_deadline("closing date " + cell.get_text(" ", strip=True)) if cell else None
+            if match and date:
+                found[match[1]] = date
+        if not found.keys() - dates.keys():
+            break
+        dates.update(found)
+        if len(soup.select("tr.data-row")) < config["step"]:
+            break
+    return dates
+
+
+def feed_postings(read, config):
+    host = urlsplit(config["url"]).hostname
+    try:
+        channel = ET.fromstring(read(config["url"])).find("channel")
+    except ET.ParseError as err:
+        raise ValueError(f"unrecognized job feed: {err}") from err
+    if channel is None:
+        raise ValueError("unrecognized job feed")
+    space = "{http://base.google.com/ns/1.0}"
+    result, listed = [], 0
+    for item in channel.findall("item"):
+        listed += 1
+        url, identifier = item.findtext("link") or "", item.findtext(space + "id") or ""
+        location = item.findtext(space + "location") or ""
+        title = (item.findtext("title") or "").removesuffix(f"({location})").strip()
+        if urlsplit(url).hostname != host or not identifier.isdigit():
+            raise ValueError("invalid job feed item")
+        if is_doctoral(title):
+            # The feed double-escapes its markup. Its expiration_date is always 30 days ahead: a
+            # channel expiry, not an application deadline.
+            description = plain_text(html.unescape(item.findtext("description") or ""))
+            result.append(posting(config, identifier, url, title, location=location.split(",")[0],
+                                  description=description, deadline=text_deadline(" ".join(description.split()))))
+    failures = []
+    if result and config.get("dates"):
+        try:
+            dates = read_dates(read, config)
+            for job in result:
+                job["deadline"] = dates.get(job["job_id"].rsplit("_", 1)[1]) or job["deadline"]
+        except (OSError, ValueError) as err:
+            failures.append(f"{config['key']}: closing dates unavailable: {err}")
+    return result, listed, failures
+
+
+def list_links(read, config):
+    """Vacancy links as {identifier: (url, listed title, categorized as PhD, closing date)}."""
+    host = urlsplit(config["url"]).hostname
+    pattern = re.compile(config["id"])
+    links = {}
+    for page in range(MAX_PAGES if config.get("page") else 1):
+        url = config["url"]
+        if config.get("page"):
+            url += "?" + config["page"].format(page + config.get("first", 0))
+        payload = read(url)
+        found = {}
+        if config["kind"] == "sitemap":
+            try:
+                # Decode first: LUMC declares UTF-16 but sends UTF-8.
+                root = ET.fromstring(payload.decode("utf-8-sig") if isinstance(payload, bytes) else payload)
+            except ET.ParseError as err:
+                raise ValueError(f"unrecognized sitemap: {err}") from err
+            entries = [((loc.text or "").strip(), "", None) for loc in root.findall("{*}url/{*}loc")]
+            entries += [((item.findtext("link") or "").strip(), item.findtext("title") or "", None)
+                        for item in root.findall("channel/item")]
+        else:
+            soup = BeautifulSoup(payload, "html.parser")
+            entries = [(a["href"], (a.select_one("h1, h2, h3, b, .title") or a).get_text(" ", strip=True), a)
+                       for a in soup.select("a[href]")]
+        for href, title, anchor in entries:
+            target = urlsplit(urljoin(url, href))
+            match = pattern.fullmatch(target.path)
+            if target.scheme != "https" or target.hostname != host or not match:
+                continue
+            card = anchor.css.closest(config["card"]) if anchor is not None and config.get("card") else None
+            tagged = bool(card and config.get("phd") and re.search(config["phd"], str(card).split(">", 1)[0]))
+            cell = card.select_one(config["date"]) if card and config.get("date") else None
+            closing = text_deadline("closing date " + cell.get_text(" ", strip=True)) if cell else None
+            query = f"?{target.query}" if target.query else ""
+            old = found.get(match[1])
+            # Prefer the English copy when a sitemap lists one vacancy in two languages.
+            if not old or (config["kind"] == "sitemap" and "/en/" in target.path):
+                found[match[1]] = (f"https://{host}{target.path}{query}", title, tagged, closing)
+        if not found.keys() - links.keys():
+            break
+        links.update({key: value for key, value in found.items() if key not in links})
+    if not links:
+        raise ValueError("no vacancy links recognized")
+    return links
+
+
+def job_posting(soup):
+    for script in soup.select('script[type="application/ld+json"]'):
+        try:
+            data = json.loads(script.string or "", strict=False)
+        except ValueError:
+            continue
+        for item in data if isinstance(data, list) else data.get("@graph", [data]) if isinstance(data, dict) else ():
+            if isinstance(item, dict) and item.get("@type") == "JobPosting":
+                return item
+    return {}
+
+
+def read_ad(payload, config, url, listed_title=""):
+    soup = BeautifulSoup(payload, "html.parser")
+    data = job_posting(soup)
+    heading = soup.h1.get_text(" ", strip=True) if soup.h1 else ""
+    title = heading or html.unescape(str(data.get("title") or ""))
+    canonical = soup.select_one("link[rel~=canonical][href]")
+    same = canonical and unquote(urlsplit(urljoin(url, canonical["href"])).path).rstrip("/") == unquote(
+        urlsplit(url).path).rstrip("/")
+    if not title or not (same or (listed_title and normalized(title) == normalized(listed_title))):
+        return None
+    body = soup.select_one(config["body"]) if config.get("body") else None
+    candidates = [plain_text(html.unescape(str(data.get("description") or "")))]
+    if len(candidates[0]) < MIN_FULL_TEXT or config.get("body"):
+        candidates.append(plain_text(str(body)) if body else "")
+    description = max(candidates, key=len)
+    valid = str(data.get("validThrough") or "")
+    structured = valid if re.fullmatch(r"\d{4}-\d{2}-\d{2}", valid) else netherlands.local_date(valid)
+    shown = text_deadline(" ".join((body or soup).get_text(" ").split()))
+    return {"title": title, "description": description if len(description) >= MIN_FULL_TEXT else "",
+            "deadline": (shown or structured) if config.get("text_date") else (structured or shown)}
+
+
+def list_postings(read, config, known=()):
+    links = list_links(read, config)
+    result, failures, stale, consecutive = [], [], 0, 0
+    for identifier, (url, listed_title, tagged, closing) in links.items():
+        path = unquote(urlsplit(url).path).rstrip("/")
+        slug = re.sub(r"[-_/]+", " ", path)
+        doctoral = tagged or is_doctoral(listed_title) or is_doctoral(slug)
+        # AcademicTransfer also categorizes ads as PhD whose title does not say so.
+        hinted = not doctoral and bool({normalized(listed_title), normalized(path.rsplit("/", 1)[-1])} & set(known))
+        if not (doctoral or hinted):
+            continue
+        try:
+            ad = read_ad(read(url), config, url, listed_title)
+            consecutive = 0
+        except HTTPError as err:
+            if err.code in (404, 410):
+                stale += 1  # Listings and sitemaps can briefly outlive an ad.
+                continue
+            failures.append(f"{config['key']}: {url}: {err}")
+            ad, consecutive = None, consecutive + 1
+        except (OSError, ValueError) as err:
+            failures.append(f"{config['key']}: {url}: {err}")
+            ad, consecutive = None, consecutive + 1
+        else:
+            if not ad:
+                failures.append(f"{config['key']}: ad could not be identified: {url}")
+        if consecutive >= MAX_AD_FAILURES:
+            failures.append(f"{config['key']}: stopped after repeated errors")
+            break
+        if ad and (hinted or tagged or is_doctoral(ad["title"]) or is_doctoral(slug)):
+            ad["deadline"] = ad["deadline"] or closing
+            result.append(posting(config, identifier.replace("/", "-"), url, **ad, _hinted=hinted))
+    return result, len(links), failures, stale
+
+
+def recruitee_postings(read, config):
+    data = json.loads(read(config["url"]))
+    offers = data.get("offers") if isinstance(data, dict) else None
+    if not isinstance(offers, list):
+        raise ValueError("unrecognized Recruitee feed")
+    result = []
+    for offer in offers:
+        if offer.get("status") == "published" and is_doctoral(str(offer.get("title") or "")):
+            closing = str(offer.get("close_at") or "").replace(" UTC", "+00:00")
+            result.append(posting(
+                config, offer["id"], offer["careers_url"], offer["title"], deadline=netherlands.local_date(closing),
+                description=plain_text(f"{offer.get('description') or ''}\n{offer.get('requirements') or ''}")))
+    return result, len(offers)
+
+
+def recheck(read, config, ad, today):
+    """Check a tracked ad that its employer no longer lists; absence alone never closes it."""
+    try:
+        found = read_ad(read(ad["url"]), config, ad["url"], ad["title"])
+    except HTTPError as err:
+        return {"url": ad["url"], "result": {410: "removed", 404: "link_unavailable"}.get(err.code, "check_failed")}
+    except (OSError, ValueError):
+        return {"url": ad["url"], "result": "check_failed"}
+    if not found:
+        return {"url": ad["url"], "result": "not_verified"}
+    return ad_check({"url": ad["url"], **found}, today)
+
+
+def ad_check(ad, today):
+    deadline = ad.get("deadline")
+    result = "official_page_no_deadline" if not deadline else "deadline_passed" if deadline < today else "verified_open"
+    return {"result": result, "url": ad["url"], "deadline": deadline, "description": ad.get("description") or ""}
+
+
+def scan_employer(config, reader=None, known=(), tracked=(), today=None):
+    """Return current ads, checks of tracked ads that disappeared, and a report."""
+
+    reader = reader or PublicReader(min_interval=2)
+
+    def read(url):
+        return reader(url, urlsplit(url).hostname, exact_path=True)
+
+    failures, stale = [], 0
+    try:
+        if config["kind"] == "feed":
+            jobs, listed, failures = feed_postings(read, config)
+        elif config["kind"] == "recruitee":
+            jobs, listed = recruitee_postings(read, config)
+        else:
+            jobs, listed, failures, stale = list_postings(read, config, known)
+    except (OSError, ValueError) as err:
+        return [], {}, {"key": config["key"], "outcome": "failed", "listed": 0, "phd": 0, "stale": 0,
+                        "failures": [f"{config['key']}: {err}"]}
+    current = {job["job_id"] for job in jobs}
+    today = today or dt.datetime.now(netherlands.TIMEZONE).date().isoformat()
+    checks = {ad["job_id"]: recheck(read, config, ad, today) for ad in tracked
+              if ad["job_id"].startswith(f"nl_{config['key']}_") and ad["job_id"] not in current}
+    return jobs, checks, {"key": config["key"], "outcome": "partial" if failures else "complete", "listed": listed,
+                  "phd": len(jobs), "stale": stale, "failures": failures}
+
+
+def discover(employers=EMPLOYERS, reader=None, known=(), tracked=(), today=None):
+    """Read all employers in parallel; every host still gets sequential, rate-limited requests."""
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(lambda config: scan_employer(config, reader, known, tracked, today), employers))
+    checks = {}
+    for _, found, _ in results:
+        checks.update(found)
+    return [job for jobs, _, _ in results for job in jobs], checks, [report for _, _, report in results]
+
+
+def employer_deadline(stated, listed):
+    """The date to store when AcademicTransfer gives a closing date as the following midnight."""
+    if stated and listed and dt.date.fromisoformat(listed) - dt.date.fromisoformat(stated) == dt.timedelta(days=1):
+        return stated
+    return listed
+
+
+def merge_copies(postings):
+    """Fold ads an employer published twice with identical text, keeping the other links as aliases."""
+    unique = {}
+    for post in sorted(postings, key=lambda item: item["job_id"]):
+        text = normalized(post.get("description") or "")
+        first = unique.setdefault((post["institution"], subject(post["title"]), text or post["job_id"]), post)
+        if first is not post:
+            first.setdefault("_aliases", []).append((post["job_id"], post["url"]))
+    return list(unique.values())
+
+
+def match_postings(jobs, postings, linked=None):
+    """Pair employer ads with AcademicTransfer ads: {employer id: AcademicTransfer id}.
+
+    A pair needs the same employer plus a title that is unique on both sides, or the opening text
+    that AcademicTransfer copied from the employer. Ambiguous ads are returned, never guessed.
+    """
+    linked = linked or {}
+    current = {job["job_id"]: job for job in jobs}
+    pairs = {post["job_id"]: linked[post["job_id"]] for post in postings if linked.get(post["job_id"]) in current}
+    used = set(pairs.values())
+    texts = {post["job_id"]: normalized(post.get("description") or "") for post in postings}
+    openings = {}
+    for key, job in current.items():
+        opening = normalized(re.sub(r"\S*(?:…|\.\.\.)\s*$", "", job.get("excerpt") or job.get("description") or ""))
+        openings[key] = opening[:160] if len(opening) >= 80 else None
+    by_opening = {}
+    for post in postings:
+        hits = [key for key, opening in openings.items() if opening and opening in texts[post["job_id"]]]
+        by_opening[post["job_id"]] = hits
+    opening_counts = {}
+    for hits in by_opening.values():
+        for key in hits:
+            opening_counts[key] = opening_counts.get(key, 0) + 1
+    titles = {}
+    for side, records in (("at", jobs), ("employer", postings)):
+        for record in records:
+            titles.setdefault((record["institution"], subject(record["title"])), {}).setdefault(side, []).append(record["job_id"])
+    ambiguous = []
+    for post in postings:
+        key = post["job_id"]
+        if key in pairs:
+            continue
+        group = titles[(post["institution"], subject(post["title"]))]
+        same_title = [k for k in group.get("at", ()) if k not in used]
+        hits = [k for k in by_opening[key] if k not in used]
+        both = [k for k in hits if k in same_title]
+        choice = None
+        if len(both) == 1:
+            choice = both[0]
+        elif len(same_title) == 1 and len(group["employer"]) == 1:
+            choice = same_title[0]
+        elif len(hits) == 1 and opening_counts[hits[0]] == 1:
+            choice = hits[0]
+        if choice:
+            pairs[key] = choice
+            used.add(choice)
+        elif same_title or hits:
+            ambiguous.append(key)
+    return pairs, ambiguous
