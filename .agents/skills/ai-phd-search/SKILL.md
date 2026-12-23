@@ -89,13 +89,28 @@ Trigger this command whenever `user_profile.md` does not exist, or when the user
    `**FindAPhD_URL:** <url>` and `**JobsAcUk_URL:** <url>`.
 
 ### 2. `/find` & `/match` — Deterministic Daily Discovery & Profile Matching
+
+**Region.** Interpret `/ai-phd-search find Germany` and other explicit German
+search requests as `scrape --region de`, then use `list --region de` with the
+appropriate options below. Use `--region uk` for explicitly UK-only requests; without
+a region, preserve the existing defaults. Germany mode reads the Max Planck Society feed, the national doctorate aggregator, and
+configured official university boards; it does not use a browser or require a profile.
+Each run pulls current sources, refreshes the database and exits; it does not
+watch continuously. Use `de-coverage` for the latest audit and `summary` for source
+health. Distinguish roster matches, candidates and checked original postings.
+`list --region de --verified-only` includes only official ads with a recorded
+successful check and unexpired stated deadline. State the verification time and
+don't call a missing or temporarily unavailable ad closed. Do not claim every vacancy is covered. If the user only wants to find listings and no profile exists, report those
+listings without running onboarding or marking matches. Report source failures as
+incomplete searches, not as “no new positions.” Show the actual region and sources in
+the digest rather than the UK-specific labels in the examples.
 Trigger when the user wants to check for new PhD opportunities (`/find`), evaluate unreviewed listings (`/match`), or runs both together.
 
 Follow this exact 4-step deterministic sequence:
 
-1. **Step 1 (`scrape`):** Run `./.venv/bin/python ai_phd_search.py scrape` (`BypassSandbox: true`, `WaitMsBeforeAsync: 10000`). If backgrounded, end turn and wait for task completion notification.
-2. **Step 2 (`list --status unreviewed --full`):** Run `./.venv/bin/python ai_phd_search.py list --status unreviewed --full` (`BypassSandbox: false`).
-   - **Circuit Breaker:** If `0 found`, skip Step 3, run `./.venv/bin/python ai_phd_search.py list --urgent` (`BypassSandbox: false`), and output the **When No New Positions Are Found** template below.
+1. **Step 1 (`scrape`):** Run `./.venv/bin/python ai_phd_search.py scrape` with the selected region. Germany uses ordinary public HTTP and needs no browser.
+2. **Step 2 (`list --status unreviewed --full`):** Run `./.venv/bin/python ai_phd_search.py list --status unreviewed --full` (`BypassSandbox: false`). Pass the selected `--region` whenever the search was region-specific.
+   - **Circuit Breaker:** If `0 found`, skip Step 3 and run `./.venv/bin/python ai_phd_search.py list --urgent` with the same region. Use the zero-results digest after a completed search. Report an incomplete search with its source outcomes.
 3. **Step 3 (`update` & `supervisor` per unreviewed job):** Read `user_profile.md` once. For unreviewed jobs output in Step 2, evaluate fit against `user_profile.md`:
    - **Batching Rejections:** Batch multiple rejected positions that share a common rationale into a single command turn to minimise latency and token overhead:
      ```bash
@@ -107,7 +122,7 @@ Follow this exact 4-step deterministic sequence:
      ```
    - **Status Rule (`pending` vs `shortlisted`):** The closed set of valid ATS statuses is `("unreviewed", "pending", "shortlisted", "contacted", "applied", "interviewing", "offer", "rejected")`. Assign `pending` to **all** machine-accepted matches (both strong and borderline fits, noting any caveats such as stipend rate or methodological balance in `--reason`). Never use `manual_review` (which is rejected by the engine), and never auto-assign `shortlisted` — `shortlisted` is reserved strictly for projects manually approved by the user.
    - Include `--deadline` (standard ASCII `YYYY-MM-DD`), `--institution`, or `--location` if stated in the description but missing from the header, and run `./.venv/bin/python ai_phd_search.py supervisor <job_id> ...` if a supervisor is named in the advert.
-4. **Step 4 (`list --urgent` & Digest):** Run `./.venv/bin/python ai_phd_search.py list --urgent` (`BypassSandbox: false`) and render the **Standard Output Template** below.
+4. **Step 4 (`list --urgent` & Digest):** Run `./.venv/bin/python ai_phd_search.py list --urgent` with the same region (`BypassSandbox: false`) and render the **Standard Output Template** below.
 
 > [!CAUTION]
 > **What NOT To Do During /find & /match:**

@@ -2,7 +2,7 @@
 
 A tool for discovering and tracking PhD positions, inspired by [`ai-job-search`](https://github.com/ai-job-search-dev/ai-job-search).
 
-You interact with an AI assistant in chat, and the assistant runs the local Python script (`ai_phd_search.py`) to scrape listings, evaluate matches, and update your application pipeline.
+Run the local Python CLI (`ai_phd_search.py`) to discover and track positions. The optional chat skills support profile-based matching and application research.
 
 ---
 
@@ -94,9 +94,178 @@ The assistant will help configure your preferences, funding criteria, and search
 
 ---
 
+## Search by Region
+
+The default UK search still uses its configured FindAPhD and jobs.ac.uk feeds.
+Germany mode combines three kinds of sources:
+
+- The [Max Planck Society's official jobs RSS](https://www.mpg.de/feeds/jobs.rss).
+- The public [Akademische-Jobs.de doctoral board](https://akademische-jobs.de/phd-doktorand/).
+  University identities are matched against the official [HRK Hochschulkompass download](https://hs-kompass.de/kompass/xml/download_hochschule.htm).
+- Configured official university career listings. See the included
+  [source catalog](de-university-sources.json) for website selectors and manual notes.
+  Set personal overrides in `de-university-sources.local.json` in the data directory.
+
+```bash
+./.venv/bin/python ai_phd_search.py scrape --region de
+./.venv/bin/python ai_phd_search.py scrape --region de --de-source universities --verify-details 20
+./.venv/bin/python ai_phd_search.py list --region de --status unreviewed --full
+./.venv/bin/python ai_phd_search.py list --region de --verified-only
+./.venv/bin/python ai_phd_search.py list --region de --verified-only --json
+./.venv/bin/python ai_phd_search.py summary
+./.venv/bin/python ai_phd_search.py de-coverage --gaps
+./.venv/bin/python ai_phd_search.py scrape --region uk
+```
+
+Every `scrape --region de` is a new online check of the selected sources, not a replay of
+the clone or of `jobs.db`. The default also fetches the latest publisher-provided HRK
+list and rewrites the coverage files. It exits after each run; it need not stay open.
+Data changes are picked up when you run it again, not pushed continuously in
+between. Individual sources may themselves take time to publish updates.
+
+`--max-pages N` limits aggregate pagination for a quick, incomplete check. The
+default of zero follows public pagination up to its safety ceiling.
+`--verify-details N` reads up to N aggregate details to find original publisher
+links (default 8, zero skips). The budget rotates across candidates that still
+lack an original link.
+`--verify-official N` checks up to N German university ad URLs on known employer
+domains (default 12; 0 skips); it prioritizes older checks and gives some of the
+budget to previously seen ads that dropped out of listings. These bounds are not
+a promise that every discovery has an open/closed determination. `--de-source
+maxplanck` only checks the Max Planck feed and its original ads. Germany mode
+does not require Chrome, an account, a personal profile or an API key.
+A Germany-only installation needs
+`./.venv/bin/python -m pip install 'beautifulsoup4>=4.12.0'`.
+
+Use `/ai-phd-search find Germany` or “Find PhD positions in Germany” in chat.
+Germany runs update the title, deadline and description when the source provides
+new evidence. The list shows when entries were last seen and original ads were
+checked. A current-looking aggregate candidate is not the same as a checked
+original ad with a stated deadline. `--verified-only` filters to those employer
+ads with a recorded successful check and a deadline that has not passed; check the
+displayed timestamp and open the employer page before applying. Source errors
+appear in `summary` and do not close vacancies. Disappearance from a listing or a
+404 alone leaves availability unconfirmed. An explicit closure, a 410 on the
+verified ad URL, or a known past deadline hides the ad from the default list
+without deleting it. Use `--include-expired` for the retained records. Channel
+expiry in the Ulm BITE widget is a publication window. Application deadlines
+come from the advert.
+Shortlists, application statuses, research notes, timeline and manually edited
+metadata remain independent of live source results. `Germany` and `United Kingdom`
+also work as region values.
+
+**Coverage denominator.** The report counts rows in the current HRK
+Hochschulkompass download. Destatis counted 421 institutions in its winter 2025/26
+statistics. The two sources use different references and lack a reconciled
+institution-level crosswalk here.
+[Destatis higher education statistics](https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Bildung-Forschung-Kultur/Hochschulen/Tabellen/hochschulen-hochschularten.html)
+
+The private `de-coverage.csv` and `de-coverage.json` record doctorate rights,
+directory matches, discovered candidates, reached boards, failures and manual
+routes. An aggregate search route counts as completed only after the doctoral
+board reaches the end of pagination. A matched employer may have zero hits.
+Institutional career boards are a second source. Explicit doctoral titles and
+dedicated doctoral categories drive discovery. Research-assistant roles that
+mention a doctorate only in a PDF, cooperative doctorates, institute and hospital
+boards, and departmental notices can require manual review.
+
+The HTTP client checks robots directives, paces requests per host and stops
+requesting a host for the run after an HTTP 403, 429 or 503. `summary` shows
+the latest source and detail-check outcomes. The database retains the history of
+these attempts. A single German refresh owns the selected data directory at a
+time. Keep validation separate from personal data by passing
+`--data-dir /path/to/isolated-directory` before the subcommand.
+
+### Structured listing export
+
+`list --region de --json` returns versioned JSON on stdout and opens the database
+read-only. It shares the text listing's region, status and deadline filters.
+`jobs[].id` identifies the tracked record. `jobs[].url` is the current preferred
+link. `postings` contains source-specific IDs, listing or ad URLs and timestamps.
+`evidence` records visibility and the latest employer check separately from
+application status. Apply official evidence to the preferred URL only when it
+matches `evidence.official_url`. Inspect the original ad when
+`needs_full_description` is true or the last check is stale. Aggregate details
+can supply a publisher-provided excerpt while the flag remains true. An absent
+value is represented by JSON `null`.
+
+### Enrich German employer adverts
+
+The detail budget resolves links from the aggregate listing. The employer
+budget checks trusted original URLs and prioritizes jobs that still lack the
+full text. To backfill a local collection, increase both budgets explicitly.
+Pass `--employer-host` to focus the employer budget on a trusted hostname.
+Use `--missing-description-only` to focus checks on tracked jobs with incomplete text.
+For a reviewed vacancy link that the aggregate page omits, use the
+`original_links` map in the selected data directory's
+`de-university-sources.local.json`. Its keys are aggregate IDs and its values
+are official HTTPS vacancy links. The usual publisher-domain checks still apply.
+When the publisher labels a different title than the aggregate, add its
+verified title or distinctive advert heading under `original_match_titles`
+for the corresponding `original_links` entry.
+
+```bash
+./.venv/bin/python ai_phd_search.py --data-dir /path/to/isolated-directory scrape --region de --de-source universities --verify-details 80 --verify-official 80
+```
+
+Install Poppler and put `pdftotext` on `PATH` to extract text-based employer
+PDFs. On Nix, prefix the command with `nix shell nixpkgs#poppler-utils -c`.
+The check associates a PDF with the matching advert title or a vacancy-number
+wrapper that links directly to the document. Scans, unreadable pages, ambiguous
+matches, access restrictions and unsupported layouts remain pending manual
+review. A readable document can supply full text without a stated deadline.
+The coverage JSON records detail outcomes and, when available, the linked PDF
+URL and the reason a document still needs review. The Witten/Herdecke
+employer portal is hosted by Softgarden, confirmed on the university's careers
+page. [Witten/Herdecke vacancies](https://www.uni-wh.de/ueber-uns/karriere/stellenangebote)
+
+The export omits application notes, statuses, supervisors and timeline entries.
+Titles and other editable metadata can contain personal edits. Treat the export
+as local data. The [HRK download terms](https://www.hochschulkompass.de/hochschulen/downloads.html)
+restrict the free roster to personal use. Verify publisher reuse terms before
+redistributing any vacancy text.
+
+For another region, add a licensed roster where useful, a source catalog, and
+adapters that return stable source IDs, listing URLs and separate employer
+evidence. Reuse the read contract and test pagination, closure, outages and
+application history before implementing region-specific automation.
+
+---
+
 ## Scheduled Runs & Daily Automation
 
-Once your `user_profile.md` is configured, this tool works particularly well as a scheduled background task (for example, a daily morning digest using `/automation` in **Google Antigravity** or `/schedule` in **Claude Code**).
+### Germany job data sync without an agent
+
+Run the Germany CLI from the repository root. It discovers postings, follows
+supported original URLs, fetches employer descriptions, and updates the chosen
+SQLite database in one run. It needs no model, prompt, chat session, profile or
+browser. In a scheduler, use the same command with absolute paths and set a
+daily interval. Keep the same data directory across runs so the scraper can
+resume its link and employer checks.
+
+```bash
+./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region de --verify-details 24 --verify-official 36
+./.venv/bin/python ai_phd_search.py --data-dir /path/to/data list --region de --json
+```
+
+Set `pdftotext` on the scheduler's `PATH` for PDF text extraction. On NixOS,
+`nix shell nixpkgs#poppler-utils -c` can prefix the first command.
+The detail budget rotates through aggregate links. The employer budget covers
+new or incomplete postings and reserves room for rechecking previously reviewed
+ones. A partial aggregate scan retains the previous queue for the unread pages.
+The command runs once and exits. A scheduler supplies subsequent runs.
+
+Use the process exit status to detect an incomplete discovery run. Inspect
+`summary` and `de-coverage.json` in the same data directory for publisher
+check errors, restrictions and enrichment counts. One listing run can use all of
+its budget while leaving jobs pending. A summary page, unavailable source,
+unsupported layout or inaccessible PDF can still leave a job without full text.
+Reviewed per-job link overrides are optional local data.
+
+### Personal matching and digest
+
+With `user_profile.md` configured, the chat skills can also generate a personal
+match assessment and a digest.
 
 You can use a simple prompt like *"Run `/find` and `/match` and show me today's digest"*, or use the deterministic 4-step prompt below for unattended daily runs:
 
