@@ -24,7 +24,8 @@ SEARCH_FILTERS = {
 PAGE_SIZE = 50
 TIMEZONE = ZoneInfo("Europe/Amsterdam")
 AD_PATH = re.compile(r"/(?:en|nl)/jobs/(\d+)/[^/]+/?")
-DOCTORAL = re.compile(r"\b(?:ph\.?\s*d\.?|doctoral|doctorate|promovend(?:us|a|i)|promotietraject)\b", re.I)
+DOCTORAL = re.compile(r"\b(?:ph\.?\s*d(?:['’]?s)?\.?|doctoral|doctorate|promovend(?:us|a|i)|promotietraject)\b", re.I)
+REFERENCE = re.compile(r"(?:Vacancy ID|Vacature[- ]?ID|Vacaturenummer):?\s+(\S+)", re.I)
 POSTDOC = re.compile(r"\bpost[-\s]?(?:doc\w*|doctoral)\b", re.I)
 
 
@@ -90,7 +91,10 @@ def parse_ad(payload, key, url, today):
     result = "official_page_no_deadline"
     if deadline:
         result = "deadline_passed" if deadline < today else "verified_open"
-    return {"result": result, "url": url, "deadline": deadline, "description": description}
+    reference = next(filter(None, (REFERENCE.fullmatch(span.get_text(" ", strip=True))
+                                   for span in scope.select("span"))), None)
+    return {"result": result, "url": url, "deadline": deadline, "description": description,
+            "reference": reference[1] if reference else None}
 
 
 def api_response(reader, url, language):
@@ -196,6 +200,11 @@ def list_vacancies(reader, max_pages=0):
     pages = sum(tally["pages"] for tally in languages.values())
     if not pages:
         raise ValueError("; ".join(failures))
+    # AcademicTransfer also files some postdoc positions, which require a finished PhD, under PhD.
+    postdocs = [key for key, job in jobs.items()
+                if POSTDOC.search(job["title"]) and not DOCTORAL.search(job["title"])]
+    for key in postdocs:
+        del jobs[key]
     ids = sorted({job["_organisation"] for job in jobs.values() if type(job["_organisation"]) is int})
     try:
         names = organisation_names(reader, ids)
@@ -206,14 +215,18 @@ def list_vacancies(reader, max_pages=0):
         job["institution"] = names.get(job["_organisation"])
     return list(jobs.values()), {
         "pages": pages, "limited": limited, "languages": languages, "failures": failures,
+        "postdocs": postdocs,
     }
 
 
 def verify_ads(reader, ads, budget, today):
-    """Read up to budget ads: never-checked ads without full text first, then the stalest checks."""
+    """Read up to budget ads: never-checked ads without full text first, then the stalest checks.
+
+    Unchecked ads marked "unpaired" lead, since their page can reveal the employer's vacancy number.
+    """
     active = (ad for ad in ads if not ad.get("deadline") or ad["deadline"] >= today)
     ranked = sorted(active, key=lambda ad: (
-        ad.get("official_checked_at") or "", not ad.get("needs_full_description"), ad["job_id"],
+        ad.get("official_checked_at") or "", not ad.get("unpaired"), not ad.get("needs_full_description"), ad["job_id"],
     ))
     checks = {}
     failures = []

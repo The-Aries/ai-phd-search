@@ -1628,6 +1628,10 @@ def link_dutch_postings(conn, pairs, listed):
     return conflicts
 
 
+def ambiguity(key):
+    return f"{key}: could match several AcademicTransfer ads; not imported"
+
+
 def command_scrape_netherlands(max_pages=0, verify_details=8, source="all"):
     today = datetime.datetime.now(netherlands.TIMEZONE).date().isoformat()
     marks = ",".join("?" for _ in DE_CLOSED)
@@ -1650,7 +1654,8 @@ def command_scrape_netherlands(max_pages=0, verify_details=8, source="all"):
             failures += report["failures"]
             outcome = "partial" if report["failures"] else "limited" if report["limited"] else "complete"
             runs.append((netherlands.SOURCE, netherlands.BOARD, report["pages"], len(jobs), outcome))
-            print(f"[Netherlands] AcademicTransfer: {len(jobs)} doctoral listings from {report['pages']} API pages.",
+            print(f"[Netherlands] AcademicTransfer: {len(jobs)} doctoral listings from {report['pages']} API pages; "
+                  f"{len(report['postdocs'])} postdoc-only ads skipped.",
                   file=sys.stderr)
         except (OSError, ValueError) as err:
             failures.append(f"AcademicTransfer unavailable: {err}")
@@ -1678,7 +1683,7 @@ def command_scrape_netherlands(max_pages=0, verify_details=8, source="all"):
                   f"{matched} also on AcademicTransfer, {sum(key not in pairs and key not in hidden for key in keys)} "
                   f"employer-only", file=sys.stderr)
             failures += item["failures"]
-        failures += [f"{key}: could match several AcademicTransfer ads; not imported" for key in ambiguous]
+        failures += map(ambiguity, ambiguous)
         states = {item["outcome"] for item in reports}
         outcome = "complete" if states == {"complete"} else "failed" if states == {"failed"} else "partial"
         runs.append((dutch_employers.SOURCE, "employer career sites", len(reports), len(postings), outcome))
@@ -1692,16 +1697,22 @@ def command_scrape_netherlands(max_pages=0, verify_details=8, source="all"):
                 job.update(description=post["description"], needs_full_description=False)
     if source != "employers":
         candidates = {key: ad for key, ad in stored.items() if not ad["closed"]}
+        unpaired = {post["institution"] for post in postings if post["job_id"] not in pairs}
         for job in jobs:
             old = stored.get(job["job_id"], {})
             candidates[job["job_id"]] = {
-                **old, **job, "needs_full_description": job["needs_full_description"]
+                **old, **job, "unpaired": job["job_id"] not in texts and job["institution"] in unpaired,
+                "needs_full_description": job["needs_full_description"]
                 and old.get("needs_full_description", True)}
         ad_checks, errors = netherlands.verify_ads(reader, candidates.values(), verify_details, today)
         failures += errors
         for key, check in ad_checks.items():
             if key in texts and check.get("deadline"):
                 check["deadline"] = dutch_employers.employer_deadline(texts[key].get("deadline"), check["deadline"])
+        references = dutch_employers.match_references(ad_checks, listed, postings, pairs)
+        pairs.update(references)
+        hidden -= references.keys()
+        failures = [text for text in failures if text not in {ambiguity(key) for key in references}]
         checks.update(ad_checks)
 
     new_ads = [post for post in postings if post["job_id"] not in pairs and post["job_id"] not in hidden]

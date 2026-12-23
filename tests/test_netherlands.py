@@ -85,6 +85,12 @@ class AcademicTransferTests(unittest.TestCase):
             "academictransfer_1": "PhD in Optics", "academictransfer_2": "Promovendus Optica",
             "academictransfer_3": "PhD only in English", "academictransfer_4": "Promovendus alleen NL"})
 
+    def test_postdoc_only_ads_are_left_out(self):
+        jobs, report = nl.list_vacancies(FakeApi([
+            vacancy(1, "Postdoctoral Researcher Imaging"), vacancy(2, "PhD/Postdoc in Optics"), vacancy(3, "Arts-onderzoeker")]))
+        self.assertEqual([job["job_id"] for job in jobs], ["academictransfer_2", "academictransfer_3"])
+        self.assertEqual((report["postdocs"], report["failures"]), (["academictransfer_1"], []))
+
     def test_capped_or_short_listing_is_not_reported_as_complete(self):
         rows = [vacancy(n, f"PhD project {n}") for n in range(120)]
         jobs, report = nl.list_vacancies(FakeApi(rows), max_pages=1)
@@ -188,7 +194,7 @@ class DutchEmployerTests(unittest.TestCase):
 
     def test_titles(self):
         for title in ("PhD position in Optics", "Promovendus Optica", "PhD/Postdoc in Neuroimaging",
-                      "A postdoc or PhD-student in NeuroAI"):
+                      "A postdoc or PhD-student in NeuroAI", "vacatures phd postdoc in neuroimaging", "Two PhDs in Optics"):
             self.assertTrue(employers.is_doctoral(title), title)
         for title in ("Postdoc for a PhD graduate", "Medewerker PhD Office", "PhD coordinator", "Lecturer"):
             self.assertFalse(employers.is_doctoral(title), title)
@@ -231,13 +237,29 @@ class DutchEmployerTests(unittest.TestCase):
         ads = {n: f"{self.base}/ads/{n}" for n in (1, 2, 3)}
         config = {"kind": "list", "url": f"{self.base}/ads", "page": "page={}", "id": r"/ads/(\d+)"}
         pages = {f"{config['url']}?page={n}": "".join(f'<a href="/ads/{i}"><h3>PhD {i}</h3></a>' for i in ids)
-                 for n, ids in enumerate(((1, 2), (2, 3), (3,)))}
+                 for n, ids in enumerate(((1, 2), (3,), (3,)))}
         pages.update({url: job_ad(url, f"PhD {n}") for n, url in ads.items()})
         jobs, _, report, reader = self.scan(config, pages)
         self.assertEqual([job["job_id"] for job in jobs], ["nl_example_1", "nl_example_2", "nl_example_3"])
         self.assertEqual({job["deadline"] for job in jobs}, {DUTCH_DATE})
         self.assertNotIn(f"{config['url']}?page=3", reader.requests)
         self.assertEqual(self.scan(config, {f"{config['url']}?page=0": "<p>Loading</p>"})[2]["outcome"], "failed")
+
+    def test_ads_hidden_by_a_reordered_list_are_reread_or_reported(self):
+        config = {"kind": "list", "url": f"{self.base}/ads", "page": "page={}", "id": r"/ads/(\d+)"}
+
+        def scan(*passes):
+            queue = [ids for numbers in passes for ids in (*numbers, ())]
+
+            def read(url, *args, **options):
+                if "?page=" in url:
+                    return "".join(f'<a href="/ads/{i}">PhD {i}</a>' for i in queue.pop(0))
+                return job_ad(url, f"PhD {url.rsplit('/', 1)[1]}")
+            jobs, _, report = employers.scan_employer({"key": "example", "name": "Example", **config}, read, today=TODAY)
+            return len(jobs), report["outcome"], len(queue)
+        self.assertEqual(scan([(1, 2), (3, 4)]), (4, "complete", 0))
+        self.assertEqual(scan([(1, 2), (2, 3)], [(1, 2), (3, 4)]), (4, "complete", 0))
+        self.assertEqual(scan([(1, 2), (2, 3)], [(1, 2), (2, 3)]), (3, "partial", 0))
 
     def test_ids_survive_slashes_in_ad_titles(self):
         umcg = next(config for config in employers.EMPLOYERS if config["key"] == "umcg")
@@ -274,6 +296,40 @@ class DutchEmployerTests(unittest.TestCase):
         page = job_ad(url, valid="2099-02-01T13:00:00+0100") + "<main>Reageer t/m 31-01-2099</main>"
         self.assertEqual(employers.read_ad(page, {"body": "main"}, url)["deadline"], "2099-02-01")
         self.assertEqual(employers.read_ad(page, {"body": "main", "text_date": True}, url)["deadline"], DUTCH_DATE)
+
+    def test_countdown_gives_a_stable_deadline_and_stays_out_of_the_text(self):
+        url = f"{self.base}/ads/1"
+        config = {"body": "main", "days_left": ".left"}
+        results = []
+        for today, days in (("2099-01-01", 31), ("2099-01-31", 1)):
+            page = (f'<link rel="canonical" href="{url}"><h1>{TITLE}</h1><main><p class="left">Je hebt nog {days} dag(en)'
+                    f' om te solliciteren</p>{"Full text. " * 80}</main>')
+            results.append(employers.read_ad(page, config, url, today=today))
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(results[0]["deadline"], DUTCH_DATE)
+        self.assertNotIn("dag(en)", results[0]["description"])
+
+    def test_research_posts_need_a_promised_phd_track(self):
+        texts = {1: "Je doorloopt een volledig promotietraject.", 2: "Er is een mogelijkheid om te promoveren.",
+                 3: "Je werkt op de polikliniek."}
+        config = {"kind": "list", "url": f"{self.base}/ads", "id": r"/ads/(\d+)"}
+        title = "Arts-onderzoeker Cardiologie"
+        pages = {config["url"]: "".join(f'<a href="/ads/{n}">{title}</a>' for n in texts)}
+        pages.update({f"{self.base}/ads/{n}": job_ad(f"{self.base}/ads/{n}", title, "Work. " * 150 + text)
+                      for n, text in texts.items()})
+        jobs = self.scan(config, pages)[0]
+        self.assertEqual([(job["job_id"], job["_hinted"]) for job in jobs], [("nl_example_1", False)])
+        self.assertFalse(employers.RESEARCH_POST.search("AIOS Radiologie"))
+
+    def test_vacancy_number_pairs_translated_ads_only_when_unique(self):
+        jobs = {"academictransfer_1": {"institution": "LUMC"}, "academictransfer_2": {"institution": "LUMC"}}
+        posts = [{"job_id": "nl_lumc_d-27-mv-jh-08-phd-student", "institution": "LUMC"}]
+        checks = {"academictransfer_1": {"reference": "D.27.MV.JH.08"}, "academictransfer_2": {"reference": "D.27.MV.JH.0"}}
+        expected = {posts[0]["job_id"]: "academictransfer_1"}
+        self.assertEqual(employers.match_references(checks, jobs, posts, {}), expected)
+        self.assertEqual(employers.match_references(checks, jobs, posts, expected), {})
+        checks["academictransfer_2"] = checks["academictransfer_1"]
+        self.assertEqual(employers.match_references(checks, jobs, posts, {}), {})
 
     def test_repeated_errors_stop_one_employer_without_hiding_the_failure(self):
         config = {"kind": "list", "url": f"{self.base}/ads", "id": r"/ads/(\d+)"}
@@ -489,6 +545,17 @@ class RefreshTests(unittest.TestCase):
             conn.execute("DELETE FROM timeline WHERE job_id = 'nl_example_1'")
         self.assertTrue(self.refresh())
         self.assertEqual([job["id"] for job in self.jobs()], [KEY])
+
+    def test_translated_ad_joins_by_vacancy_number_even_after_a_separate_import(self):
+        self.postings = [self.employer_ad(title="Promovendus sensoren", text="Referentie D.27.MV.JH.08. " * 40)]
+        self.assertTrue(self.refresh(verify_details=0))
+        self.assertEqual(len(self.jobs()), 2)
+        self.document = ad_page().replace("<span>Deadline", "<span>Vacancy ID D.27.MV.JH.08</span><span>Deadline")
+        self.assertTrue(self.refresh())
+        job, = self.jobs()
+        self.assertEqual({post["external_id"] for post in job["postings"]}, {KEY, "nl_example_1"})
+        self.assertTrue(self.refresh(verify_details=0))
+        self.assertEqual(len(self.jobs()), 1)
 
     def test_ambiguous_ads_are_reported_and_not_imported(self):
         self.rows = [vacancy(1, "PhD student", excerpt=""), vacancy(2, "PhD student", excerpt="")]

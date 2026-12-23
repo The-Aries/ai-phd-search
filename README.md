@@ -291,10 +291,16 @@ An employer ad joins an AcademicTransfer job when the employer and a unique titl
 agree, or when the employer's text contains the opening that AcademicTransfer
 quotes. The job keeps one record with both links in `postings`. Employer-only ads
 become jobs of their own. Ads that could match several jobs are logged and not
-imported. A Dutch and an English version with different text cannot be recognized
-as one position, so such a pair can appear twice.
+imported. A Dutch and an English version with different text are joined only by the
+employer's vacancy number, which AcademicTransfer shows on the ad page itself. Such a
+pair can appear twice until `--verify-details` has read that page, or permanently when
+the employer's ad does not state the number.
 
-AcademicTransfer stores some closing dates as the following midnight. When the
+AcademicTransfer files some postdoc positions under PhD. Ads whose title names only a
+postdoc are skipped and counted in the log.
+
+LUMC states only the number of days left to apply. The closing date is calculated from
+that count, including the last day. AcademicTransfer stores some closing dates as the following midnight. When the
 employer states a date exactly one day earlier, the employer's date is used.
 
 `--verify-details N` sets how many AcademicTransfer ad pages are read per run
@@ -314,9 +320,10 @@ redistributing any vacancy text.
 **Coverage.** Of the 14 research universities, 11 career sites are read
 directly, as are all 7 university medical centers and 9 research institutes
 (AMOLF, ARCNL, ASTRON, CWI, DIFFER, KNAW, Nikhef, SRON, TNO). A live run on
-2026-12-23 stored 265 positions, all with full text: 241 from AcademicTransfer, of
-which 200 were linked to the employer's own ad, and 24 found only on employer
-sites. These sites are not read directly:
+2026-12-23 stored 264 positions: 239 from AcademicTransfer, of which 202 were linked
+to the employer's own ad, and 25 found only on employer sites. Two runs with the
+default budget gave 238 of them full text; later runs fill in the rest. These sites
+are not read directly:
 
 | Employer | Reason | Current route |
 | :--- | :--- | :--- |
@@ -327,12 +334,16 @@ sites. These sites are not read directly:
 | HFML-FELIX, NSCR | Pages stated that there were no vacancies, so no ad layout could be checked | AcademicTransfer, if published there |
 | University of Humanistic Studies | Vacancies are on a separate HR portal | AcademicTransfer, if published there |
 
-Employer sites are filtered by title or by the employer's own PhD category. A PhD
-position whose title does not say so is found only through AcademicTransfer. For
+Employer sites are filtered by title or by the employer's own PhD category.
+Physician-researcher and combined training posts ("arts-onderzoeker", "AIOTHO") are
+imported when their text promises a PhD track, not when it is only an option. Any other
+PhD position whose title does not say so is found only through AcademicTransfer. For
 Utrecht University and Radboud University the English vacancy list is read, so ads
 published only in Dutch also depend on AcademicTransfer. Erasmus University
 publishes some school-wide calls on AcademicTransfer and the individual projects on
-its own site, so both can appear.
+its own site, so both can appear. Its vacancy list also changes order between pages,
+which can hide a few ads from a run. The list is then read a second time, and the run
+reports `partial` with the number of ads still not shown.
 
 ### Personal matching and digest
 
