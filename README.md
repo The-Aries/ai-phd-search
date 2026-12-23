@@ -97,6 +97,9 @@ The assistant will help configure your preferences, funding criteria, and search
 ## Search by Region
 
 The default UK search still uses its configured FindAPhD and jobs.ac.uk feeds.
+The [Netherlands sync](#netherlands-job-data-sync-without-an-agent) uses the
+[AcademicTransfer PhD search](https://www.academictransfer.com/en/jobs/?function_types=1)
+and the career sites of Dutch universities, medical centers and research institutes.
 Germany mode combines three kinds of sources:
 
 - The [Max Planck Society's official jobs RSS](https://www.mpg.de/feeds/jobs.rss).
@@ -261,6 +264,75 @@ check errors, restrictions and enrichment counts. One listing run can use all of
 its budget while leaving jobs pending. A summary page, unavailable source,
 unsupported layout or inaccessible PDF can still leave a job without full text.
 Reviewed per-job link overrides are optional local data.
+
+### Netherlands job data sync without an agent
+
+Run from the repository root with a persistent data directory. Each invocation
+uses the same SQLite job and application history as the German sync. It uses
+public HTTP and needs no model, browser or account.
+
+```bash
+./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region nl
+./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region nl --nl-source employers
+./.venv/bin/python ai_phd_search.py --data-dir /path/to/data list --region nl --full
+./.venv/bin/python ai_phd_search.py --data-dir /path/to/data list --region nl --verified-only --json
+```
+
+One run combines two kinds of sources:
+
+- **AcademicTransfer.** The search API behind the public website is read to the
+  last page in English and Dutch. The run reports `partial` when the number of ads
+  differs from the reported total or a page fails.
+- **Employer career sites.** Official job feeds, sitemaps and vacancy lists of the
+  employers in `dutch_employers.py`. This finds positions that never reach
+  AcademicTransfer and supplies full text and the original employer link.
+
+An employer ad joins an AcademicTransfer job when the employer and a unique title
+agree, or when the employer's text contains the opening that AcademicTransfer
+quotes. The job keeps one record with both links in `postings`. Employer-only ads
+become jobs of their own. Ads that could match several jobs are logged and not
+imported. A Dutch and an English version with different text cannot be recognized
+as one position, so such a pair can appear twice.
+
+AcademicTransfer stores some closing dates as the following midnight. When the
+employer states a date exactly one day earlier, the employer's date is used.
+
+`--verify-details N` sets how many AcademicTransfer ad pages are read per run
+(default 8). Unchecked ads without full text come first, then the oldest checks.
+Its robots rules ask for ten seconds between requests, so 40 ads take about seven
+minutes. Employer sites have their own pace of at least two seconds per host.
+`--verified-only` lists ads whose own page was read and whose stated deadline has
+not passed. An AcademicTransfer job reaches that state when this rotation gets to it.
+
+A missing listing or a temporary 404 does not close an ad. An explicit HTTP 410 or
+a passed deadline hides it from the default list without deleting it. Statuses,
+notes and manually edited fields are never overwritten. A run exits with a nonzero
+status when any source or ad check failed. Use `summary` for the latest outcomes.
+The JSON output is intended for local use. Check the publishers' terms before
+redistributing any vacancy text.
+
+**Coverage.** Of the 14 research universities, 11 career sites are read
+directly, as are all 7 university medical centers and 9 research institutes
+(AMOLF, ARCNL, ASTRON, CWI, DIFFER, KNAW, Nikhef, SRON, TNO). A live run on
+2026-12-23 stored 265 positions, all with full text: 241 from AcademicTransfer, of
+which 200 were linked to the employer's own ad, and 24 found only on employer
+sites. These sites are not read directly:
+
+| Employer | Reason | Current route |
+| :--- | :--- | :--- |
+| Tilburg University | Vacancy list needs JavaScript | AcademicTransfer |
+| Wageningen University & Research | List needs JavaScript; its sitemap lists removed ads | AcademicTransfer |
+| Open Universiteit | Its careers page links to AcademicTransfer | AcademicTransfer |
+| NIOZ | Vacancy list needs JavaScript | AcademicTransfer, if published there |
+| HFML-FELIX, NSCR | Pages stated that there were no vacancies, so no ad layout could be checked | AcademicTransfer, if published there |
+| University of Humanistic Studies | Vacancies are on a separate HR portal | AcademicTransfer, if published there |
+
+Employer sites are filtered by title or by the employer's own PhD category. A PhD
+position whose title does not say so is found only through AcademicTransfer. For
+Utrecht University and Radboud University the English vacancy list is read, so ads
+published only in Dutch also depend on AcademicTransfer. Erasmus University
+publishes some school-wide calls on AcademicTransfer and the individual projects on
+its own site, so both can appear.
 
 ### Personal matching and digest
 

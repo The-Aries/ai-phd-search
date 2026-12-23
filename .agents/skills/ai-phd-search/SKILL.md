@@ -104,6 +104,10 @@ don't call a missing or temporarily unavailable ad closed. Do not claim every va
 listings without running onboarding or marking matches. Report source failures as
 incomplete searches, not as “no new positions.” Show the actual region and sources in
 the digest rather than the UK-specific labels in the examples.
+
+Use `scrape --region nl` and `list --region nl` for Dutch searches. That mode reads
+AcademicTransfer and Dutch employers' own career sites over ordinary public HTTP;
+the evidence and reporting rules above apply unchanged.
 Trigger when the user wants to check for new PhD opportunities (`/find`), evaluate unreviewed listings (`/match`), or runs both together.
 
 Follow this exact 4-step deterministic sequence:
