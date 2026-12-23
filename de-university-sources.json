@@ -1,0 +1,106 @@
+{
+  "publisher_hosts": {
+    "constructor.university": ["constructoruniversity.wd103.myworkdayjobs.com"],
+    "esmt.org": ["jobs.esmt.berlin"],
+    "hs-esslingen.de": ["recruitingapp-5456.de.umantis.com"],
+    "klu.org": ["klu.jobs.personio.de"],
+    "ovgu.de": ["ovgu.b-ite.careers"],
+    "tum.de": ["jobs.mytum.de"],
+    "uni-leipzig.de": ["uni-leipzig.b-ite.careers"],
+    "uni-wh.de": ["uni-wh.softgarden.io"],
+    "whu.edu": ["whu-otto-beisheim-school-of-management-1.jobs.personio.de"]
+  },
+  "aliases": {
+    "/hochschulen/srh-heidelberg/": "122",
+    "/hochschulen/fhdd/": "375"
+  },
+  "boards": {
+    "53": {
+      "url": "https://tu-dresden.de/tu-dresden/arbeiten-an-der-tud/stellenangebote/stellenangebote?kat=2&style=cms2",
+      "link_selector": "li a[href*='/StellAus/stelle.asp']",
+      "deadline_container": "li"
+    },
+    "184": {
+      "url": "https://jobs.tum.de/stellen?category=doctoral",
+      "link_selector": ".job-row__title a[href]",
+      "deadline_container": "article",
+      "doctoral_category": true,
+      "next_selector": "a[rel=next][href]"
+    },
+    "189": {
+      "url": "https://hfph.de/stellenangebote/",
+      "link_selector": "main a[href*='/stellenangebote/']",
+      "empty_text": "Aktuell sind keine freien Stellen an der HFPH zu besetzen"
+    },
+    "196": {
+      "url": "https://augustana.de/aktuelles/stellenausschreibungen.html",
+      "link_selector": "li.csc-section a",
+      "empty_text": "Derzeit liegen uns keine Stellenausschreibungen vor"
+    },
+    "281": {
+      "url": "https://kiho-wuppertal.de/stellenausschreibungen/",
+      "link_selector": "main a[href*='.pdf']",
+      "empty_text": "aktuell bietet die Kirchliche Hochschule Wuppertal keine offenen Stellen"
+    },
+    "259": {
+      "url": "https://www.uni-ulm.de/karriere/wissenschaft/",
+      "adapter": "bite_jobs",
+      "widget": "https://cs-assets.b-ite.com/uni-ulm/jobs-api/wissenschaftlich.min.js",
+      "category": "wissenschaftlich",
+      "posting_host": "stellenangebote.uni-ulm.de"
+    },
+    "207": {
+      "url": "https://www.hfg-offenbach.de/de/pages/verwaltung?type=jobs",
+      "link_selector": "[data-section='stellenausschreibungen'] h3 a[href*='/jobposting/']"
+    },
+    "283": {
+      "url": "https://karriere.whz.de/qisserver/rds?P_anzahl=100&P_start=0&breadcrumb=sva_bwm_stellenuebersicht_intern&moduleParameter=bwmSearchResult&navigationPosition=functions%2Csvabwmstellenuebersichtintern&next=TableSelect.vm&nextdir=sva%2Fbwmsas&state=change&subdir=sva%2Fbwm&subitem=svabwmstellenuebersichtintern&topitem=functions&type=3",
+      "link_selector": "table tbody a[href*='next=DetailView.vm'][href*='sas.sas_serial=']",
+      "deadline_container": "tr",
+      "next_selector": "a[rel=next][href]"
+    },
+    "325": {
+      "url": "https://www.kirchenmusik-hochschule.org/stellenangebote/",
+      "link_selector": ".wp-bootstrap-blocks-container a[href*='.pdf'], .wp-bootstrap-blocks-container a[href*='/stellenangebote/']",
+      "empty_text": "Derzeit keine Stellenangebote vorhanden."
+    },
+    "502": {
+      "url": "https://www.barenboimsaid.de/en/about/jobs",
+      "link_selector": ".copy-text a[href*='.pdf'], .copy-text a[href*='/about/jobs/']",
+      "empty_text": "There are currently no open positions."
+    }
+  },
+  "manual": {
+    "93": "Faculty admission and news pages and the diocese careers site checked; no public faculty vacancy list verified. Doctoral admission: https://www.thf-fulda.de/fakultaet-fulda/studium/studieren-an-der-fakultaet-fulda.html | Diocese careers: https://berufswege.bistum-fulda.de/bewerbung",
+    "189": "Official vacancies board and a cooperative doctoral college call found; admission/activity is not a current paid vacancy: https://hfph.de/magazin/ausschreibung-promotionskolleg-zukunft-aktiv-gestalten-der-mensch-im-fokus/",
+    "194": "HRK lists no independent doctorate rights; a planned doctoral program following merger is not an open position: https://www.cts-hochschule.de/programm/strategische-neuausrichtung-cts-berlin-uebernimmt-traegerschaft-der-pth-muenster/",
+    "196": "Official vacancies board in source configuration; do not infer no doctoral pathway: https://augustana.de/start.html",
+    "205": "HRK lists no independent doctorate rights; an old institution vacancy is not current: https://selk.de/index.php/2025/2025-maerz/11292-professur-im-fach-neues-testament-zu-besetzen",
+    "207": "Official doctorate program and career page; last admission date shown has passed: https://www.hfg-offenbach.de/de/pages/promotion-1",
+    "281": "Official jobs board in source configuration; institutional closure scheduled for 2027-03-31: https://kiho-wuppertal.de/die-kiho-schliesst-am-31-maerz-2027/",
+    "21": "Official vacancies | https://www.hfm-berlin.de/hochschule/stellenausschreibungen/",
+    "58": "Official news and vacancy leads | https://www.kirchenmusik-dresden.de/hochschule/nachrichten/",
+    "103": "Official institution page for manual search; only historic adverts found | https://ehk-halle.de/hochschule",
+    "108": "Official vacancies | https://ev-hochschule-hh.de/hochschule/job-und-karriere/",
+    "124": "Official institution page; only historic teaching appointment found | https://www.hfk-heidelberg.de/hochschule/",
+    "126": "Official institution contact and church recruitment portal | https://www.hochschule-kirchenmusik.de/kontakt",
+    "252": "Official institution site for manual follow-up; no board verified | https://www.merz-akademie.de/",
+    "283": "Official vacancies | https://www.whz.de/hochschule/ueber-uns/die-hochschule-als-arbeitgeber/karriere/",
+    "325": "Official vacancies | https://www.kirchenmusik-hochschule.org/stellenangebote/",
+    "339": "Institution contact/news; no stable job board verified | https://www.hfk-bayreuth.de/hochschule/ansprechpartner",
+    "360": "Official administration page; only historic appointment found | https://www.th-reutlingen.de/de/hochschule/verwaltung/",
+    "364": "Provider recruitment (includes non-university roles) | https://www.provadis.de/karriere-bei-provadis/",
+    "390": "Official vacancies | https://www.hi-university.de/de/ueber-uns/careers/positions",
+    "407": "Official contact; no dedicated recruitment page verified | https://www.th-elstal.de/meta-navigation/kontakt",
+    "426": "Official contact; no dedicated recruitment page verified | https://www.eh-tabor.de/kontakt",
+    "433": "Official vacancies are rendered by a client-side JobsList widget; no stable public feed verified | https://www.fliedner-fachhochschule.de/die-hochschule/stellenausschreibungen/",
+    "447": "HRK homepage for manual search; no dedicated board verified | https://th-ewersbach.de/",
+    "454": "The official vacancy page currently shows professorial recruitment only | https://www.hbk-essen.de/de/stellenausschreibungen",
+    "457": "Official careers | https://www.hdba.de/hochschule/karriere/",
+    "462": "Official vacancies | https://whitecliffe.de/en/about-us/our-opportunities/",
+    "466": "Official careers | https://www.hs-ludwigsburg.de/hochschule/hochschule-als-arbeitgeberin/stellenangebote",
+    "470": "Official personnel/administration; no academic jobs board verified | https://www.hfoev.bremen.de/hochschule/personal-und-organisation/die-verwaltung-1678",
+    "502": "Official vacancies | https://www.barenboimsaid.de/en/about/jobs",
+    "507": "Official operator's recruitment portal (includes non-DHSH roles) | https://karriere.wak-sh.de/stellenangebote/"
+  }
+}

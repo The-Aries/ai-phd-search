@@ -24,3 +24,10 @@ tests/e2e/run/
 
 # Browser profile cache
 .browser_profile/
+
+# Private German coverage audit and personal source overrides
+de-coverage.json
+de-coverage.csv
+de-coverage.*.tmp
+de-university-sources.local.json
+.de-refresh.lock

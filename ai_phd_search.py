@@ -8,11 +8,11 @@ import random
 import sqlite3
 import datetime
 from contextlib import contextmanager
+from pathlib import Path
 from bs4 import BeautifulSoup
-try:
-    from patchright.sync_api import sync_playwright
-except ImportError:
-    from playwright.sync_api import sync_playwright
+
+import germany
+import german_universities
 try:
     from curl_cffi import requests as cffi_requests
 except ImportError:
@@ -24,6 +24,25 @@ DB_FILENAME = "jobs.db"
 PROFILE_PATH = os.path.join(DATA_DIR, "user_profile.md")
 DB_PATH = os.path.join(DATA_DIR, DB_FILENAME)
 BROWSER_PROFILE_DIR = os.path.join(DATA_DIR, ".browser_profile")
+
+REGION_SOURCES = {
+    "uk": ("findaphd", "jobsacuk"),
+    "de": (germany.SOURCE, german_universities.SOURCE, german_universities.DIRECT_SOURCE),
+}
+EVIDENCE_REGIONS = ("de",)
+EVIDENCE_SOURCES = REGION_SOURCES["de"]
+
+
+def parse_region(value):
+    aliases = {
+        "uk": "uk", "gb": "uk", "united kingdom": "uk",
+        "de": "de", "germany": "de", "deutschland": "de",
+    }
+    normalized = aliases.get(value.strip().lower())
+    if not normalized:
+        raise argparse.ArgumentTypeError("supported regions: uk (United Kingdom), de (Germany)")
+    return normalized
+
 
 def set_data_dir(data_dir):
     global DATA_DIR, PROFILE_PATH, DB_PATH, BROWSER_PROFILE_DIR
@@ -103,6 +122,35 @@ CREATE TABLE IF NOT EXISTS job_postings (
     UNIQUE(source, external_id)
 );
 
+CREATE TABLE IF NOT EXISTS de_job_refresh (
+    job_id                      TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+    last_seen_at                TEXT,
+    last_employer_listed_at     TEXT,
+    official_url                TEXT,
+    official_checked_at         TEXT,
+    official_result             TEXT,
+    official_deadline           TEXT,
+    metadata_rank               INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS de_manual_job_fields (
+    job_id                      TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    field                       TEXT NOT NULL,
+    PRIMARY KEY (job_id, field)
+);
+CREATE TABLE IF NOT EXISTS de_source_refresh (
+    source                      TEXT PRIMARY KEY,
+    checked_at                  TEXT NOT NULL,
+    outcome                     TEXT NOT NULL,
+    found                       INTEGER
+);
+CREATE TABLE IF NOT EXISTS de_source_attempts (
+    id                          INTEGER PRIMARY KEY,
+    source                      TEXT NOT NULL,
+    checked_at                  TEXT NOT NULL,
+    outcome                     TEXT NOT NULL,
+    found                       INTEGER
+);
+
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
 CREATE INDEX IF NOT EXISTS idx_timeline_job ON timeline(job_id);
 CREATE INDEX IF NOT EXISTS idx_job_supervisors_sup ON job_supervisors(supervisor_id);
@@ -144,7 +192,8 @@ def connect_db(path=None):
     conn.executescript(f"BEGIN;{SCHEMA}COMMIT;")
     conn.execute(
         "INSERT OR IGNORE INTO job_postings (job_id, source, external_id, url, scraped_at) "
-        "SELECT id, source, id, url, created_at FROM jobs"
+        "SELECT j.id, j.source, j.id, j.url, j.created_at FROM jobs j "
+        "WHERE NOT EXISTS (SELECT 1 FROM job_postings p WHERE p.source=j.source AND p.external_id=j.id)"
     )
     conn.commit()
     return conn
@@ -159,6 +208,17 @@ def db_session(path=None):
     except BaseException:
         conn.rollback()
         raise
+    finally:
+        conn.close()
+
+
+@contextmanager
+def read_db_session():
+    conn = sqlite3.connect(Path(DB_PATH).resolve().as_uri() + "?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("BEGIN")
+        yield conn
     finally:
         conn.close()
 
@@ -189,12 +249,12 @@ def job_exists(conn, any_id):
 
 def insert_job(conn, job_id, title, url, source=None, description="", status="unreviewed",
                deadline=None, needs_full_description=False, institution=None, location=None,
-               reason=None, created_at=None, updated_at=None):
+               reason=None, created_at=None, updated_at=None, infer_deadline=True):
     """Inserts a job if its id is new. Also registers its primary posting in job_postings."""
     created = created_at or now_iso()
     src = source or infer_source(job_id, url)
     clean_title = clean_job_title(title) if title else ""
-    dl = deadline or parse_deadline(description or "")
+    dl = deadline or (parse_deadline(description or "") if infer_deadline else None)
     cur = conn.execute(
         "INSERT OR IGNORE INTO jobs (id, source, title, url, institution, location, deadline, description, "
         "needs_full_description, status, reason, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -1108,6 +1168,15 @@ def _clean_stale_singleton_locks(profile_dir, force=False):
                     pass
     return should_clean
 
+def sync_playwright():
+    """Load the browser backend only for the existing UK scraper."""
+    try:
+        from patchright.sync_api import sync_playwright as factory
+    except ImportError:
+        from playwright.sync_api import sync_playwright as factory
+    return factory()
+
+
 def command_scrape():
     user_data_dir = BROWSER_PROFILE_DIR
     os.makedirs(user_data_dir, exist_ok=True)
@@ -1177,6 +1246,366 @@ def command_scrape():
     if failed_boards:
         sys.exit(1)
 
+DE_CLOSED = ("deadline_passed", "removed", "applications_closed")
+DE_MANAGED_FIELDS = ("title", "deadline", "institution", "location")
+
+
+def record_de_source(conn, source, outcome, found=None):
+    attempt = (source, now_iso(), outcome, found)
+    conn.execute(
+        "INSERT INTO de_source_refresh VALUES (?, ?, ?, ?) ON CONFLICT(source) DO UPDATE SET "
+        "checked_at=excluded.checked_at, outcome=excluded.outcome, found=excluded.found",
+        attempt,
+    )
+    conn.execute(
+        "INSERT INTO de_source_attempts (source, checked_at, outcome, found) VALUES (?, ?, ?, ?)", attempt,
+    )
+
+
+@contextmanager
+def de_refresh_guard(label="Germany"):
+    """Keep simultaneous refreshes from publishing competing coverage snapshots."""
+    directory = Path(DATA_DIR)
+    directory.mkdir(parents=True, exist_ok=True)
+    with (directory / ".de-refresh.lock").open("a+b") as lock:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as err:
+            print(f"[{label}] Cannot acquire refresh lock for {directory}: {err}", file=sys.stderr)
+            sys.exit(1)
+        yield
+
+
+def refresh_de_jobs(conn, jobs, official_checks=None):
+    return refresh_regional_jobs(conn, jobs, official_checks, region="de")
+
+
+def refresh_regional_jobs(conn, jobs, official_checks=None, *, region):
+    """Refresh evidence and source fields without touching the application workflow."""
+    added = refreshed = 0
+    when = now_iso()
+    zone = germany.ZoneInfo("Europe/Berlin")
+    today = datetime.datetime.now(zone).date().isoformat()
+    sources = REGION_SOURCES[region]
+    official_checks = official_checks or {}
+    for job in jobs:
+        external, source, url = job["job_id"], job["source"], job["url"]
+        existing = get_job(conn, external)
+        check = official_checks.get(external)
+        if not check and job.get("_official_result"):
+            check = {"result": job["_official_result"], "url": url, "deadline": job.get("deadline")}
+        has_metadata = bool(job.get("title"))
+        listed = has_metadata and not job.get("_not_listed")
+        authoritative = source != german_universities.SOURCE
+        if not existing and listed:
+            marks = ",".join("?" for _ in sources)
+            exact = conn.execute(
+                f"SELECT * FROM jobs WHERE url = ? AND source IN ({marks}) ORDER BY rowid LIMIT 1",
+                (url, *sources),
+            ).fetchone()
+            existing = dict(exact) if exact else None
+        if not existing:
+            if (not listed or (check and check["result"] in DE_CLOSED)
+                    or (job.get("deadline") and job["deadline"] < today)):
+                continue  # Do not backfill never-tracked, closed advertisements.
+            added += int(insert_job(conn, infer_deadline=False,
+                                    **{k: v for k, v in job.items() if not k.startswith("_")}))
+            existing = get_job(conn, external)
+            new = True
+        else:
+            new = False
+        key = existing["id"]
+        prior = conn.execute("SELECT * FROM de_job_refresh WHERE job_id = ?", (key,)).fetchone()
+        if not prior:
+            conn.execute("INSERT INTO de_job_refresh (job_id) VALUES (?)", (key,))
+            if not new and existing["updated_at"] != existing["created_at"]:
+                # An old CLI could change several fields without per-field history.
+                # Preserve everything it might have edited, rather than silently erase it.
+                conn.executemany("INSERT OR IGNORE INTO de_manual_job_fields VALUES (?, ?)",
+                                 [(key, field) for field in DE_MANAGED_FIELDS])
+        prior = dict(prior) if prior else {}
+        old_rank = prior.get("metadata_rank", 2 if existing["source"] != german_universities.SOURCE else 1)
+        if listed:
+            source_url = job.get("_listing_url", url)
+            add_job_posting(conn, key, source, external, source_url, scraped_at=when)
+            conn.execute("UPDATE job_postings SET url = ?, scraped_at = ? WHERE source = ? AND external_id = ?",
+                         (source_url, when, source, external))
+            conn.execute(
+                "UPDATE de_job_refresh SET last_seen_at = ?, last_employer_listed_at = "
+                "COALESCE(?, last_employer_listed_at) WHERE job_id = ?",
+                (when, when if authoritative else None, key),
+            )
+        # Source evidence ranks do not depend on which alias is canonical.
+        rank = 2 if authoritative else 1
+        fields = {}
+        if has_metadata:
+            fields = {
+                k: job[k] for k in DE_MANAGED_FIELDS
+                if job.get(k) and (authoritative or rank >= old_rank or not existing[k])
+            }
+            if (authoritative or rank >= old_rank) and (
+                not url.startswith("https://akademische-jobs.de/")
+                or existing["url"].startswith("https://akademische-jobs.de/")
+            ):
+                fields["url"] = url
+            if (job.get("description") and (rank >= old_rank or authoritative or not existing["description"])
+                    and (not job.get("needs_full_description") or existing["needs_full_description"]
+                         or not existing["description"])):
+                fields.update(description=job["description"],
+                              needs_full_description=bool(job.get("needs_full_description")))
+            # The employer ad's deadline wins over a stale listing timestamp.
+            if prior.get("official_url") == fields.get("url", existing["url"]) and prior.get("official_deadline"):
+                fields.pop("deadline", None)
+            elif (job.get("_publication_schedule_only") and existing["source"] == source
+                  and existing["url"] == url):
+                # Older BITE scans stored channel expiry as an application deadline.
+                fields["deadline"] = None
+        if check:
+            _write_de_official_check(conn, key, check, when, fields)
+        locked = {r[0] for r in conn.execute(
+            "SELECT field FROM de_manual_job_fields WHERE job_id = ?", (key,),
+        )}
+        changed = {k: v for k, v in fields.items() if k not in locked and v != existing[k]}
+        if changed:
+            update_job(conn, key, **changed)
+        if has_metadata or check:
+            upgraded = 3 if check and (check.get("deadline") or check.get("description")) else 0
+            conn.execute("UPDATE de_job_refresh SET metadata_rank = ? WHERE job_id = ?",
+                         (max(old_rank, rank if has_metadata else 0, upgraded), key))
+        refreshed += int(not new)
+    # A previously known ad can be verified without being present on a listing page.
+    listed_ids = {j["job_id"] for j in jobs}
+    for external, check in official_checks.items():
+        if external in listed_ids:
+            continue
+        record = get_job(conn, external)
+        if record and record["url"] == check["url"]:
+            conn.execute("INSERT OR IGNORE INTO de_job_refresh (job_id) VALUES (?)", (record["id"],))
+            fields = {}
+            _write_de_official_check(conn, record["id"], check, when, fields)
+            locked = {r[0] for r in conn.execute(
+                "SELECT field FROM de_manual_job_fields WHERE job_id = ?", (record["id"],),
+            )}
+            changed = {k: v for k, v in fields.items() if k not in locked and v != record[k]}
+            if changed:
+                update_job(conn, record["id"], **changed)
+            if check.get("deadline") or check.get("description"):
+                conn.execute("UPDATE de_job_refresh SET metadata_rank = 3 WHERE job_id = ?", (record["id"],))
+            refreshed += 1
+    return added, refreshed
+
+
+def _write_de_official_check(conn, key, check, when, fields):
+    old = conn.execute("SELECT * FROM de_job_refresh WHERE job_id = ?", (key,)).fetchone()
+    same_url = old["official_url"] == check["url"]
+    result = check["result"]
+    previous = old["official_result"] if same_url else None
+    if previous in DE_CLOSED and result not in ("verified_open", *DE_CLOSED):
+        # A transient or inconclusive later check does not reopen a confirmed closure.
+        if check.get("description"):
+            fields.update(description=check["description"], needs_full_description=False)
+        return
+    deadline = check.get("deadline")
+    conn.execute(
+        "UPDATE de_job_refresh SET official_url = ?, official_checked_at = ?, official_result = ?, "
+        "official_deadline = ? WHERE job_id = ?",
+        (check["url"], when, result, deadline or (old["official_deadline"] if same_url else None), key),
+    )
+    if deadline:
+        fields["deadline"] = deadline
+    if check.get("description"):
+        fields.update(description=check["description"], needs_full_description=False)
+
+
+def command_scrape_germany():
+    with db_session() as conn:
+        previous_ads = [dict(row) for row in conn.execute(
+            "SELECT p.external_id AS job_id, p.url FROM job_postings p JOIN jobs j ON j.id=p.job_id "
+            "LEFT JOIN de_job_refresh d ON j.id=d.job_id WHERE p.source=? "
+            "AND p.url LIKE 'https://www.mpg.de/%' AND "
+            "(d.official_result IS NULL OR d.official_result NOT IN (?, ?, ?)) "
+            "ORDER BY d.official_checked_at, p.external_id", (germany.SOURCE, *DE_CLOSED),
+        )]
+    try:
+        jobs, failures, pages = germany.discover(previous_ads=previous_ads)
+    except (OSError, ValueError) as err:
+        with db_session() as conn:
+            record_de_source(conn, germany.SOURCE, "failed")
+        print(f"[Germany] Max Planck source unavailable: {err}", file=sys.stderr)
+        sys.exit(1)
+
+    with db_session() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        added, refreshed = refresh_de_jobs(conn, jobs)
+        found = sum(bool(j.get("title")) and not j.get("_not_listed")
+                    and j.get("_official_result") not in DE_CLOSED for j in jobs)
+        log_scrape_run(conn, germany.SOURCE, germany.FEED, pages, found, added)
+        record_de_source(conn, germany.SOURCE, "partial" if failures else "complete", found)
+
+    summary = f"[Germany] Max Planck Society: {found} doctoral listings, {added} new ingested, {refreshed} existing checked."
+    print(summary if not failures else f"{summary} Partial results; some listings failed.", file=sys.stderr)
+    for failure in failures:
+        print(f"[Germany] {failure}", file=sys.stderr)
+    if failures:
+        sys.exit(1)
+
+
+def is_tracked(conn, key):
+    """Whether the user has worked on this job, so an automatic merge must not absorb it."""
+    row = conn.execute("SELECT status, reason, research_notes FROM jobs WHERE id = ?", (key,)).fetchone()
+    return row["status"] != "unreviewed" or bool(row["reason"] or row["research_notes"]) or any(
+        conn.execute(f"SELECT 1 FROM {table} WHERE job_id = ? LIMIT 1", (key,)).fetchone()
+        for table in ("timeline", "job_supervisors", "de_manual_job_fields")
+    )
+
+
+def merge_german_url_duplicates(conn):
+    # Match exact original URLs, never title guesses. Leave two tracked rows intact.
+    sources = REGION_SOURCES["de"]
+    placeholders = ",".join("?" for _ in sources)
+    groups = conn.execute(
+        f"SELECT url FROM jobs WHERE source IN ({placeholders}) AND url LIKE 'https://%' "
+        "GROUP BY url HAVING COUNT(*) > 1", sources,
+    ).fetchall()
+    merged = conflicts = 0
+    for group in groups:
+        rows = conn.execute(
+            f"SELECT * FROM jobs WHERE url = ? AND source IN ({placeholders}) ORDER BY rowid",
+            (group["url"], *sources),
+        ).fetchall()
+        tracked_rows = [row for row in rows if is_tracked(conn, row["id"])]
+        if len(tracked_rows) > 1:
+            conflicts += 1
+            continue
+        keep = tracked_rows[0] if tracked_rows else min(
+            rows, key=lambda row: (row["source"] == german_universities.SOURCE, row["created_at"])
+        )
+        for row in rows:
+            if row["id"] != keep["id"]:
+                merge_job_rows(conn, keep["id"], row["id"])
+                merged += 1
+    return merged, conflicts
+
+
+def command_scrape_german_universities(max_pages=0, verify_details=8, verify_official=12, *,
+                                      employer_hosts=(), missing_description_only=False):
+    output = Path(DATA_DIR)
+    output.mkdir(parents=True, exist_ok=True)
+    previous_report = {}
+    try:
+        with (output / "de-coverage.json").open(encoding="utf-8") as file:
+            recovered = json.load(file)
+            if isinstance(recovered, dict):
+                previous_report = recovered
+    except (OSError, ValueError):
+        pass
+    with db_session() as conn:
+        tracked_ids = {row[0] for row in conn.execute(
+            "SELECT external_id FROM job_postings WHERE source IN (?, ?)",
+            (german_universities.SOURCE, german_universities.DIRECT_SOURCE),
+        )}
+        incomplete_ids = {row[0] for row in conn.execute(
+            "SELECT p.external_id FROM job_postings p JOIN jobs j ON j.id=p.job_id "
+            "WHERE p.source IN (?, ?) AND j.needs_full_description=1",
+            (german_universities.SOURCE, german_universities.DIRECT_SOURCE),
+        )}
+        old_links = {
+            row["id"]: row["url"] for row in conn.execute(
+                "SELECT jp.external_id AS id, j.url FROM job_postings jp JOIN jobs j ON j.id = jp.job_id "
+                "WHERE jp.source = ? AND j.url NOT LIKE ?",
+                (german_universities.SOURCE, "https://akademische-jobs.de/%"),
+            )
+        }
+        last_checks = {r[0]: r[1] for r in conn.execute(
+            "SELECT official_url, MAX(official_checked_at) FROM de_job_refresh "
+            "WHERE official_url IS NOT NULL GROUP BY official_url",
+        )}
+        today = datetime.datetime.now(germany.ZoneInfo("Europe/Berlin")).date().isoformat()
+        prior_ads = [dict(r) for r in conn.execute(
+            "SELECT j.id AS job_id, j.source, j.url, j.title, j.institution, j.deadline "
+            "FROM jobs j LEFT JOIN de_job_refresh d ON j.id = d.job_id WHERE j.source IN (?, ?) "
+            "AND ((? AND j.needs_full_description=1) OR ((j.deadline IS NULL OR j.deadline >= ?) "
+            "AND (d.official_result IS NULL OR d.official_result NOT IN (?, ?, ?)))) AND j.url NOT LIKE ?",
+            (german_universities.SOURCE, german_universities.DIRECT_SOURCE, missing_description_only, today,
+             *DE_CLOSED, "https://akademische-jobs.de/%"),
+        )]
+    try:
+        aggregate, direct, report = german_universities.run(
+            output, max_pages=max_pages, verify_details=verify_details, verify_official=verify_official,
+            known_ids=old_links, last_checks=last_checks, previous_ads=prior_ads, tracked_ids=tracked_ids,
+            detail_attempts=previous_report.get("detail_attempts"),
+            detail_excluded=previous_report.get("detail_excluded", ()),
+            detail_outcomes=previous_report.get("detail_outcomes"),
+            incomplete_ids=incomplete_ids,
+            employer_hosts=employer_hosts,
+            missing_description_only=missing_description_only,
+        )
+    except (OSError, ValueError) as err:
+        with db_session() as conn:
+            record_de_source(conn, "hrk", "failed")
+            record_de_source(conn, german_universities.DIRECT_SOURCE, "not_run")
+            record_de_source(conn, german_universities.SOURCE, "not_run")
+            record_de_source(conn, "aggregate_details", "not_run")
+            record_de_source(conn, "employer_ads", "not_run")
+        print(f"[Germany] University roster check failed: {err}", file=sys.stderr)
+        return False
+
+    failures = report["failures"]
+    checks = report.pop("employer_checks", {})
+    direct_ids = {j["job_id"] for j in direct}
+    report["employer_checks"] = {key: {k: v for k, v in value.items() if k != "description"}
+                                 for key, value in checks.items()}
+    with db_session() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        record_de_source(conn, "hrk", "complete", report.get("roster_entries"))
+        detail_count = report["counts"].get("detail_requests", 0)
+        record_de_source(conn, "aggregate_details",
+                         "partial" if report["counts"].get("details_failed") else
+                         "complete" if detail_count else "not_run", detail_count)
+        record_de_source(conn, "employer_ads",
+                         "partial" if (report["counts"].get("official_ad_check_failed")
+                                       or report["counts"].get("official_ad_access_restricted")) else
+                         "complete" if checks else "not_run", len(checks))
+        for source, url, pages, outcome, jobs, subset in (
+            (german_universities.DIRECT_SOURCE, report["roster_source"],
+             sum(bool(row["official_board"]) for row in report["institutions"]),
+             "partial" if any(row["official_board_status"] == "unavailable"
+                              for row in report["institutions"]) else "complete",
+             direct, {i: x for i, x in checks.items() if i in direct_ids}),
+            (german_universities.SOURCE, german_universities.BOARD, report["counts"].get("aggregate_pages", 0),
+             ("failed" if not report["counts"].get("aggregate_pages") else
+              "partial" if report["counts"].get("aggregate_truncated") else "complete"),
+             aggregate, {i: x for i, x in checks.items() if i not in direct_ids}),
+        ):
+            added, refreshed = refresh_de_jobs(conn, jobs, subset)
+            found = sum(not j.get("deadline") or j["deadline"] >= today for j in jobs)
+            if pages:
+                log_scrape_run(conn, source, url, pages, found, added)
+            record_de_source(conn, source, outcome, found if pages else None)
+            print(f"[Germany] {source}: {found} candidates, {added} new ingested, {refreshed} existing refreshed.",
+                  file=sys.stderr)
+        merged, conflicts = merge_german_url_duplicates(conn)
+        report["counts"]["merged_exact_urls"] = merged
+        report["counts"]["duplicate_groups_requiring_review"] = conflicts
+        if merged or conflicts:
+            print(f"[Germany] {merged} exact-URL duplicates merged; {conflicts} tracked groups left for review.", file=sys.stderr)
+
+    try:
+        german_universities.write_report(output, report)
+    except OSError as err:
+        print(f"[Germany] Jobs refreshed, but coverage report could not be written: {err}", file=sys.stderr)
+        return False
+    german_universities.coverage_summary(report)
+    for failure in failures:
+        print(f"[Germany] {failure}", file=sys.stderr)
+    return not failures
+
+
 def _supervisor_label(sup):
     return sup["name"] + (f" ({sup['institution']})" if sup.get("institution") else "")
 
@@ -1219,6 +1648,10 @@ def command_update(job_ids, status=None, note=None, deadline=None, title=None,
 
         for jid in job_id_list:
             update_job(conn, jid, **fields)
+            key = get_canonical_job_id(conn, jid)
+            if any(row["source"] in EVIDENCE_SOURCES for row in get_job_postings(conn, key)):
+                conn.executemany("INSERT OR IGNORE INTO de_manual_job_fields VALUES (?, ?)",
+                                 [(key, field) for field in DE_MANAGED_FIELDS if field in fields])
             if note:
                 add_timeline(conn, jid, note)
 
@@ -1295,6 +1728,80 @@ def command_delete(job_id):
             sys.exit(1)
     print(f"Deleted job '{job_id}' (timeline and supervisor links removed; supervisor profiles kept).", file=sys.stderr)
 
+def merge_job_rows(conn, k_id, d_id):
+    # Preserve the linked postings, supervisors and entry history.
+    keep_job = get_job(conn, k_id)
+    dup_job = get_job(conn, d_id)
+    locked = {row[0] for row in conn.execute(
+        "SELECT field FROM de_manual_job_fields WHERE job_id = ?", (k_id,),
+    )}
+
+    # 1. Transfer postings
+    conn.execute(
+        "INSERT OR IGNORE INTO job_postings (job_id, source, external_id, url, scraped_at) VALUES (?, ?, ?, ?, ?)",
+        (k_id, dup_job["source"], d_id, dup_job["url"], dup_job.get("created_at") or now_iso()),
+    )
+    conn.execute("UPDATE job_postings SET job_id = ? WHERE job_id = ?", (k_id, d_id))
+
+    # 2. Transfer supervisors
+    dup_sups = conn.execute("SELECT supervisor_id FROM job_supervisors WHERE job_id = ?", (d_id,)).fetchall()
+    for sup_row in dup_sups:
+        link_supervisor(conn, k_id, sup_row["supervisor_id"])
+
+    conn.execute(
+        "INSERT OR IGNORE INTO de_manual_job_fields SELECT ?, field FROM de_manual_job_fields WHERE job_id = ?",
+        (k_id, d_id),
+    )
+    keep_refresh = conn.execute("SELECT * FROM de_job_refresh WHERE job_id = ?", (k_id,)).fetchone()
+    dup_refresh = conn.execute("SELECT * FROM de_job_refresh WHERE job_id = ?", (d_id,)).fetchone()
+    if dup_refresh and not keep_refresh:
+        conn.execute("UPDATE de_job_refresh SET job_id = ? WHERE job_id = ?", (k_id, d_id))
+    elif dup_refresh:
+        fields = ("last_seen_at", "last_employer_listed_at", "metadata_rank")
+        latest = [max(keep_refresh[name] or "", dup_refresh[name] or "") or None for name in fields]
+        latest[2] = max(keep_refresh["metadata_rank"], dup_refresh["metadata_rank"])
+        verified = max((keep_refresh, dup_refresh), key=lambda row: (
+            row["official_url"] == keep_job["url"], row["official_checked_at"] or "",
+        ))
+        conn.execute(
+            "UPDATE de_job_refresh SET last_seen_at = ?, last_employer_listed_at = ?, metadata_rank = ?, "
+            "official_url = ?, official_checked_at = ?, official_result = ?, official_deadline = ? WHERE job_id = ?",
+            (*latest, *(verified[name] for name in
+               ("official_url", "official_checked_at", "official_result", "official_deadline")), k_id),
+        )
+
+    # 3. Transfer timeline entries, deduplicating identical notes
+    existing_notes = {r["note"].strip() for r in get_timeline(conn, k_id)}
+    dup_timeline = get_timeline(conn, d_id)
+    for t in dup_timeline:
+        if t["note"].strip() not in existing_notes:
+            add_timeline(conn, k_id, t["note"], timestamp=t["timestamp"], touch=False)
+            existing_notes.add(t["note"].strip())
+
+    # 4. Enrich fields on keep_job if dup_job has cleaner or more complete data
+    fields = {}
+    if len(keep_job["title"]) > 100 and len(dup_job["title"]) < len(keep_job["title"]):
+        fields["title"] = dup_job["title"]
+    if not keep_job["institution"] and dup_job["institution"]:
+        fields["institution"] = dup_job["institution"]
+    if not keep_job["location"] and dup_job["location"]:
+        fields["location"] = dup_job["location"]
+    if not keep_job["deadline"] and dup_job["deadline"]:
+        fields["deadline"] = dup_job["deadline"]
+    if not keep_job["research_notes"] and dup_job["research_notes"]:
+        fields["research_notes"] = dup_job["research_notes"]
+    if keep_job["url"] == dup_job["url"] and not dup_job["needs_full_description"] and dup_job["description"]:
+        if keep_job["needs_full_description"] or not keep_job["description"]:
+            fields.update(description=dup_job["description"], needs_full_description=False)
+    fields = {name: value for name, value in fields.items() if name not in locked}
+    if fields:
+        update_job(conn, k_id, **fields)
+
+    add_timeline(conn, k_id, f"Merged duplicate job '{d_id}' into '{k_id}'")
+
+    # 5. Delete duplicate job row
+    conn.execute("DELETE FROM jobs WHERE id = ?", (d_id,))
+
 def command_merge(keep_id, duplicate_id):
     with db_session() as conn:
         k_id = get_canonical_job_id(conn, keep_id)
@@ -1309,48 +1816,7 @@ def command_merge(keep_id, duplicate_id):
             print(f"Error: '{keep_id}' and '{duplicate_id}' already resolve to the same job ('{k_id}').", file=sys.stderr)
             sys.exit(1)
 
-        keep_job = get_job(conn, k_id)
-        dup_job = get_job(conn, d_id)
-
-        # 1. Transfer postings
-        conn.execute(
-            "INSERT OR IGNORE INTO job_postings (job_id, source, external_id, url, scraped_at) VALUES (?, ?, ?, ?, ?)",
-            (k_id, dup_job["source"], d_id, dup_job["url"], dup_job.get("created_at") or now_iso()),
-        )
-        conn.execute("UPDATE job_postings SET job_id = ? WHERE job_id = ?", (k_id, d_id))
-
-        # 2. Transfer supervisors
-        dup_sups = conn.execute("SELECT supervisor_id FROM job_supervisors WHERE job_id = ?", (d_id,)).fetchall()
-        for sup_row in dup_sups:
-            link_supervisor(conn, k_id, sup_row["supervisor_id"])
-
-        # 3. Transfer timeline entries, deduplicating identical notes
-        existing_notes = {r["note"].strip() for r in get_timeline(conn, k_id)}
-        dup_timeline = get_timeline(conn, d_id)
-        for t in dup_timeline:
-            if t["note"].strip() not in existing_notes:
-                add_timeline(conn, k_id, t["note"], timestamp=t["timestamp"], touch=False)
-                existing_notes.add(t["note"].strip())
-
-        # 4. Enrich fields on keep_job if dup_job has cleaner or more complete data
-        fields = {}
-        if len(keep_job["title"]) > 100 and len(dup_job["title"]) < len(keep_job["title"]):
-            fields["title"] = dup_job["title"]
-        if not keep_job["institution"] and dup_job["institution"]:
-            fields["institution"] = dup_job["institution"]
-        if not keep_job["location"] and dup_job["location"]:
-            fields["location"] = dup_job["location"]
-        if not keep_job["deadline"] and dup_job["deadline"]:
-            fields["deadline"] = dup_job["deadline"]
-        if not keep_job["research_notes"] and dup_job["research_notes"]:
-            fields["research_notes"] = dup_job["research_notes"]
-        if fields:
-            update_job(conn, k_id, **fields)
-
-        add_timeline(conn, k_id, f"Merged duplicate job '{d_id}' into '{k_id}'")
-
-        # 5. Delete duplicate job row
-        conn.execute("DELETE FROM jobs WHERE id = ?", (d_id,))
+        merge_job_rows(conn, k_id, d_id)
 
     print(f"Successfully merged job '{duplicate_id}' into canonical job '{keep_id}'.", file=sys.stderr)
 
@@ -1407,6 +1873,7 @@ def command_summary():
             "WHERE id IN (SELECT MAX(id) FROM scrape_runs GROUP BY source) ORDER BY source"
         ).fetchall()
         sup_count = conn.execute("SELECT COUNT(*) FROM supervisors").fetchone()[0]
+        de_sources = conn.execute("SELECT * FROM de_source_refresh ORDER BY source").fetchall()
 
     print(f"\n{'='*20} AI PhD Search Summary {'='*20}")
     print(f"Total Jobs in Database: {total}")
@@ -1414,44 +1881,127 @@ def command_summary():
     for lr in last_runs:
         print(f"Last Scrape ({lr['source']}): {lr['ran_at'][:19]} "
               f"({lr['total_found']} found, {lr['new_jobs_added']} new)")
+    for r in de_sources:
+        print(f"Germany last attempt ({r['source']}): {r['checked_at']} | {r['outcome']}")
     print(f"{'-'*55}")
     for row in counts:
         print(f"  • {row['status']:<18} : {row['n']} jobs")
     print(f"{'='*55}\n")
 
-def command_list(status=None, urgent=False, supervisors=False, search=None, full=False):
+def _print_de_refresh(row, url, today, deadline=None):
+    if not row:
+        print("  Evidence: not yet refreshed")
+        return
+    same_url = row["official_url"] == url
+    result = row["official_result"] if same_url else None
+    if row["official_deadline"] and same_url and row["official_deadline"] < today and result not in DE_CLOSED:
+        result = "deadline_passed"
+    label = {
+        "verified_open": "official ad checked; stated deadline has not passed",
+        "deadline_passed": "official deadline has passed",
+        "removed": "official ad marked gone (HTTP 410)",
+        "applications_closed": "official ad says applications are closed",
+        "link_unavailable": "official link not found (HTTP 404); status unconfirmed",
+        "check_failed": "official check failed; status unconfirmed",
+        "not_verified": "official page did not confirm availability",
+        "manual_pdf": "official PDF requires manual verification",
+        "application_form_only": "application form link; original advert unverified",
+        "access_restricted": "publisher requires a browser challenge; original advert unverified",
+        "official_page_no_deadline": "official ad reached; deadline unstated",
+    }.get(result, "seen on official listing" if row["last_employer_listed_at"] else "source candidate; not verified open")
+    if deadline and deadline < today and result not in DE_CLOSED:
+        label += " | recorded deadline has passed"
+    print(f"  Evidence: {label}"
+          + (f" | last seen: {row['last_seen_at']}" if row["last_seen_at"] else "")
+          + (f" | last official check: {row['official_checked_at']}" if same_url and row["official_checked_at"] else ""))
+
+
+def command_list(status=None, urgent=False, supervisors=False, search=None, full=False, region=None,
+                 include_expired=False, verified_only=False, json_output=False):
     if supervisors:
         command_supervisors(search=search)
         return
     norm_status = validate_status(status)
-    with db_session() as conn:
+    zone = germany.ZoneInfo("Europe/Berlin")
+    today = datetime.datetime.now(zone).date().isoformat()
+    export = {"schema_version": 1, "region": region, "as_of_date": today, "jobs": []}
+    if json_output and not Path(DB_PATH).exists():
+        print(json.dumps(export, ensure_ascii=False))
+        return
+    with (read_db_session() if json_output else db_session()) as conn:
+        de_evidence = region in EVIDENCE_REGIONS and conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='de_job_refresh'"
+        ).fetchone()
         if norm_status:
             where, params = "WHERE status = ?", [norm_status]
         else:
             where, params = "WHERE status != 'rejected'", []
+        if region:
+            sources = REGION_SOURCES[region]
+            placeholders = ",".join("?" for _ in sources)
+            where += (
+                " AND EXISTS (SELECT 1 FROM job_postings jp "
+                f"WHERE jp.job_id = jobs.id AND jp.source IN ({placeholders}))"
+            )
+            params.extend(sources)
+        if region in EVIDENCE_REGIONS and not include_expired:
+            where += " AND (deadline IS NULL OR deadline >= ?)"
+            params.append(today)
+            if de_evidence:
+                where += (" AND NOT EXISTS (SELECT 1 FROM de_job_refresh d "
+                          "WHERE d.job_id = jobs.id AND d.official_url = jobs.url AND "
+                          "(d.official_result IN ('deadline_passed', 'removed', 'applications_closed') OR d.official_deadline < ?))")
+                params.append(today)
+        if region in EVIDENCE_REGIONS and verified_only and de_evidence:
+            where += (" AND EXISTS (SELECT 1 FROM de_job_refresh d WHERE d.job_id = jobs.id "
+                      "AND d.official_url = jobs.url AND d.official_result = 'verified_open' "
+                      "AND d.official_deadline >= ?)")
+            params.append(today)
+        elif region in EVIDENCE_REGIONS and verified_only:
+            where += " AND 0"
         order = "ORDER BY deadline IS NULL, deadline ASC, rowid" if urgent else "ORDER BY rowid"
         rows = conn.execute(f"SELECT * FROM jobs {where} {order}", params).fetchall()
         matches = []
         for row in rows:
+            refresh = conn.execute(
+                "SELECT * FROM de_job_refresh WHERE job_id = ?", (row["id"],),
+            ).fetchone() if de_evidence else None
+            if json_output:
+                job = {key: row[key] for key in ("id", "source", "title", "url", "institution",
+                                                "location", "deadline", "description")}
+                job["needs_full_description"] = bool(row["needs_full_description"])
+                job["postings"] = [dict(p) for p in get_job_postings(conn, row["id"])]
+                job["evidence"] = {key: refresh[key] for key in (
+                    "last_seen_at", "last_employer_listed_at", "official_url", "official_checked_at",
+                    "official_result", "official_deadline",
+                )} if refresh else None
+                export["jobs"].append(job)
+                continue
             sups = get_job_supervisors(conn, row["id"])
             latest = conn.execute(
                 "SELECT note, timestamp FROM timeline WHERE job_id = ? ORDER BY id DESC LIMIT 1", (row["id"],)
             ).fetchone()
-            matches.append((row, sups, latest))
+            matches.append((row, sups, latest, refresh))
 
+    if json_output:
+        print(json.dumps(export, ensure_ascii=False))
+        return
     urgent_tag = " [Sorted by Nearest Deadline]" if urgent else ""
     header = f"Jobs with Status '{norm_status}'{urgent_tag}" if norm_status else f"Active Tracked Jobs (Excluding Rejected){urgent_tag}"
-    print(f"\n=== {header} ({len(matches)} found) ===")
+    region_tag = f" [Region sources: {region.upper()}]" if region else ""
+    print(f"\n=== {header}{region_tag} ({len(matches)} found) ===")
     if not matches:
         print("No matching jobs found.\n")
         return
 
-    for row, sups, latest in matches:
+    for row, sups, latest, refresh in matches:
         print(f"\n[{row['id']}] {row['title'] or 'Untitled'}")
         inst_str = f" | Institution: {row['institution']}" if row["institution"] else ""
         loc_str = f" ({row['location']})" if row["location"] else ""
         dl_str = f" | Deadline: {row['deadline']}" if row["deadline"] else " | Deadline: Unstated"
         print(f"  Status: {row['status']}{inst_str}{loc_str}{dl_str} | URL: {row['url']}")
+        if region in EVIDENCE_REGIONS:
+            _print_de_refresh(refresh, row["url"], today, row["deadline"])
         if sups:
             print(f"  Supervisors: {', '.join(_supervisor_label(s) for s in sups)}")
         if row["reason"]:
@@ -1472,6 +2022,7 @@ def command_show(job_id):
         postings = get_job_postings(conn, canon_id)
         sups = get_job_supervisors(conn, canon_id)
         timeline = get_timeline(conn, canon_id)
+        refresh = conn.execute("SELECT * FROM de_job_refresh WHERE job_id = ?", (canon_id,)).fetchone()
 
     print(f"\n{'='*70}")
     print(f"JOB ID: {canon_id}")
@@ -1480,6 +2031,10 @@ def command_show(job_id):
     print(f"TITLE:  {j['title']}")
     print(f"STATUS: {j['status']}")
     print(f"SOURCE: {j['source']}")
+    if any(row["source"] in EVIDENCE_SOURCES for row in postings):
+        zone = germany.ZoneInfo("Europe/Berlin")
+        _print_de_refresh(refresh, j["url"],
+                          datetime.datetime.now(zone).date().isoformat(), j["deadline"])
     if j["institution"]:
         print(f"INSTITUTION: {j['institution']}")
     if j["location"]:
@@ -1528,7 +2083,29 @@ def main():
     parser.add_argument("--data-dir", help="Directory for user_profile.md, jobs.db, and .browser_profile (useful for isolated E2E tests)")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    subparsers.add_parser("scrape", help="Scrape new jobs and add to database")
+    scrape_cmd = subparsers.add_parser("scrape", help="Fetch live jobs and refresh the local database")
+    scrape_cmd.add_argument(
+        "--region", type=parse_region, default="uk", metavar="{uk,de}",
+        help="Select UK (default) or German listings",
+    )
+
+    scrape_cmd.add_argument(
+        "--de-source", choices=("all", "universities", "maxplanck"), default="all",
+        help="German sources to refresh; only used with --region de",
+    )
+    scrape_cmd.add_argument("--max-pages", type=int, default=0,
+                            help="Cap German university aggregate listing pages (0 means uncapped)")
+    scrape_cmd.add_argument("--verify-details", type=int, default=8,
+                            help="Fetch up to N German aggregate vacancy details (default 8; 0 skips)")
+    scrape_cmd.add_argument("--verify-official", type=int, default=12,
+                            help="Check up to N trusted employer ads per German university run (default 12; 0 skips)")
+    scrape_cmd.add_argument("--employer-host", action="append", default=[],
+                            help="Restrict German employer checks to an exact trusted hostname; repeat to add hosts")
+    scrape_cmd.add_argument("--missing-description-only", action="store_true",
+                            help="Check employer pages only for tracked German jobs still missing the full description")
+    coverage_cmd = subparsers.add_parser("de-coverage", help="Display the last German national university coverage audit")
+    coverage_cmd.add_argument("--gaps", action="store_true", help="List institutions without an automated vacancy source")
+    subparsers.add_parser("de-dedupe", help="Merge exact duplicate German postings while preserving tracked entries")
 
     update_cmd = subparsers.add_parser("update", help="Update a job's fields and/or add a timeline note")
     update_cmd.add_argument("job_ids", nargs="+", metavar="job_id", help="One or more job IDs to update")
@@ -1573,7 +2150,15 @@ def main():
     list_cmd.add_argument("--urgent", action="store_true", help="Sort active jobs by nearest application deadline")
     list_cmd.add_argument("--supervisors", action="store_true", help="List supervisor profiles instead of jobs")
     list_cmd.add_argument("--search", help="Filter supervisors by query string (used with --supervisors)")
+    list_cmd.add_argument("--include-expired", action="store_true", help="Include known-closed/expired German postings")
+    list_cmd.add_argument("--verified-only", action="store_true",
+                          help="Show German ads verified at the source with an unexpired stated deadline")
     list_cmd.add_argument("--full", action="store_true", help="Include full project description and complete metadata for each listed job")
+    list_cmd.add_argument("--json", action="store_true", help="Export listing data and source evidence as versioned JSON")
+    list_cmd.add_argument(
+        "--region", type=parse_region, metavar="{uk,de}",
+        help="Show jobs imported from the selected region's configured sources",
+    )
 
     show_cmd = subparsers.add_parser("show", help="Show complete record, supervisors, and timeline for a specific job")
     show_cmd.add_argument("job_id", help="The ID of the job to display")
@@ -1583,7 +2168,52 @@ def main():
         set_data_dir(args.data_dir)
 
     if args.command == "scrape":
-        command_scrape()
+        if min(args.max_pages, args.verify_details, args.verify_official) < 0:
+            parser.error("--max-pages, --verify-details and --verify-official must be nonnegative")
+        if args.region == "de":
+            with de_refresh_guard():
+                ok = True
+                if args.de_source in ("all", "maxplanck"):
+                    try:
+                        command_scrape_germany()
+                    except SystemExit as err:
+                        ok = err.code == 0
+                if args.de_source in ("all", "universities"):
+                    ok = command_scrape_german_universities(
+                        args.max_pages, args.verify_details, args.verify_official, employer_hosts=args.employer_host,
+                        missing_description_only=args.missing_description_only,
+                    ) and ok
+                if not ok:
+                    sys.exit(1)
+        else:
+            command_scrape()
+    elif args.command == "de-dedupe":
+        with db_session() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            merged, conflicts = merge_german_url_duplicates(conn)
+        print(f"Merged {merged} exact-URL duplicates; {conflicts} tracked groups left for review.")
+    elif args.command == "de-coverage":
+        report_path = os.path.join(DATA_DIR, "de-coverage.json")
+        try:
+            with open(report_path, encoding="utf-8") as file:
+                report = json.load(file)
+            german_universities.coverage_summary(report)
+            hrk = None
+            if Path(DB_PATH).exists():
+                with read_db_session() as conn:
+                    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='de_source_refresh'").fetchone():
+                        hrk = conn.execute("SELECT * FROM de_source_refresh WHERE source = 'hrk'").fetchone()
+            if hrk and hrk["outcome"] == "failed":
+                print(f"Latest HRK refresh attempt failed at {hrk['checked_at']}; showing older report.")
+            if args.gaps:
+                for row in report["institutions"]:
+                    if german_universities.search_tier(row, report) in ("aggregate_board", "official_board"):
+                        continue
+                    check = row["manual_check"] or row["homepage"] or "No public URL verified"
+                    print(f'{row["hrk_id"]} | {row["institution"]} | rights: {row["doctoral_rights"]} | {check}')
+        except (OSError, ValueError) as err:
+            print(f"No usable coverage report: {err}", file=sys.stderr)
+            sys.exit(1)
     elif args.command == "update":
         command_update(args.job_ids, args.status, args.note, args.deadline, args.title,
                        args.reason, args.research_notes, args.institution, args.location)
@@ -1602,7 +2232,15 @@ def main():
     elif args.command == "summary":
         command_summary()
     elif args.command == "list":
-        command_list(args.status, args.urgent, supervisors=args.supervisors, search=args.search, full=args.full)
+        if args.json and (args.supervisors or not args.region):
+            parser.error("--json requires --region and exports jobs only")
+        if args.verified_only and args.region not in EVIDENCE_REGIONS:
+            parser.error("--verified-only requires --region de")
+        command_list(
+            args.status, args.urgent, supervisors=args.supervisors,
+            search=args.search, full=args.full, region=args.region, include_expired=args.include_expired,
+            verified_only=args.verified_only, json_output=args.json,
+        )
     elif args.command == "show":
         command_show(args.job_id)
 
