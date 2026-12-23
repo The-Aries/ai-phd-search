@@ -1689,11 +1689,15 @@ def command_scrape_netherlands(max_pages=0, verify_details=8, source="all"):
         runs.append((dutch_employers.SOURCE, "employer career sites", len(reports), len(postings), outcome))
 
     texts = {pairs[post["job_id"]]: post for post in postings if post["job_id"] in pairs}
+    if source == "employers":
+        jobs = [{"job_id": key, "source": netherlands.SOURCE, "url": stored[key]["job_url"],
+                 "title": stored[key]["title"], "deadline": stored[key]["deadline"], "_not_listed": True}
+                for key, post in texts.items() if key in stored and post.get("description")]
     for job in jobs:
-        post, old = texts.get(job["job_id"]), stored.get(job["job_id"])
+        post = texts.get(job["job_id"])
         if post:
             job["deadline"] = dutch_employers.employer_deadline(post.get("deadline"), job["deadline"])
-            if post["description"] and (not old or old["needs_full_description"]):
+            if post["description"]:
                 job.update(description=post["description"], needs_full_description=False)
     if source != "employers":
         candidates = {key: ad for key, ad in stored.items() if not ad["closed"]}
@@ -1707,8 +1711,11 @@ def command_scrape_netherlands(max_pages=0, verify_details=8, source="all"):
         ad_checks, errors = netherlands.verify_ads(reader, candidates.values(), verify_details, today)
         failures += errors
         for key, check in ad_checks.items():
-            if key in texts and check.get("deadline"):
-                check["deadline"] = dutch_employers.employer_deadline(texts[key].get("deadline"), check["deadline"])
+            if key in texts:
+                if check.get("deadline"):
+                    check["deadline"] = dutch_employers.employer_deadline(texts[key].get("deadline"), check["deadline"])
+                if check.get("description") and texts[key]["description"]:
+                    check["description"] = texts[key]["description"]
         references = dutch_employers.match_references(ad_checks, listed, postings, pairs)
         pairs.update(references)
         hidden -= references.keys()

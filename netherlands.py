@@ -29,6 +29,13 @@ REFERENCE = re.compile(r"(?:Vacancy ID|Vacature[- ]?ID|Vacaturenummer):?\s+(\S+)
 POSTDOC = re.compile(r"\bpost[-\s]?(?:doc\w*|doctoral)\b", re.I)
 
 
+def is_non_phd_doctorate(title):
+    """Exclude practice or engineering doctorates unless an academic PhD is also offered."""
+    professional = re.search(r"\b(?:professional doctorate|engineering doctorate|engd|pdeng)\b", title, re.I)
+    phd = re.search(r"\b(?:ph\.?\s*d\.?|promovend(?:us|a|i)|promotietraject)\b", title, re.I)
+    return bool(professional and not phd)
+
+
 def ad_link(href):
     if not href:
         return None
@@ -203,7 +210,8 @@ def list_vacancies(reader, max_pages=0):
     # AcademicTransfer also files some postdoc positions, which require a finished PhD, under PhD.
     postdocs = [key for key, job in jobs.items()
                 if POSTDOC.search(job["title"]) and not DOCTORAL.search(job["title"])]
-    for key in postdocs:
+    other_doctorates = [key for key, job in jobs.items() if is_non_phd_doctorate(job["title"])]
+    for key in set(postdocs + other_doctorates):
         del jobs[key]
     ids = sorted({job["_organisation"] for job in jobs.values() if type(job["_organisation"]) is int})
     try:

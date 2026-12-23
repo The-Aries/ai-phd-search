@@ -91,6 +91,25 @@ EMPLOYERS = (
      "url": "https://jobs.nikhef.nl/", "id": r"/jobs/.+-(\d+)/", "body": "article.job"},
     {"key": "sron", "name": "SRON", "kind": "list",
      "url": "https://werkenbijsron.nl/en/our-vacancies/", "id": r"/en/vacancies/([^/]+)/", "body": "main"},
+    {"key": "wur", "name": "Wageningen University & Research", "kind": "list",
+     "url": "https://www.wur.nl/en/jobs/phd-jobs", "id": r"/en/vacancy/([^/]+)/?",
+     "count": r"Our PhD & EngD vacancies \((\d+)\)", "text_date": True},
+    {"key": "pthu", "name": "Protestant Theological University", "kind": "list",
+     "url": "https://www.pthu.nl/over-pthu/vacatures/", "id": r"/over-pthu/vacatures/([^/]+)/",
+     "body": "main", "empty": r"momenteel (?:zijn er )?geen vacatures|op dit moment (?:zijn er )?geen vacatures"},
+    {"key": "nyenrode", "name": "Nyenrode Business Universiteit", "kind": "list",
+     "url": "https://nyenrode-business-universiteit.heeft-vacatures.eu/", "id": r"/vacature-(\d+)\.html",
+     "card": ".job", "title": "h3", "date": ".job_closing_date", "body": "main"},
+    {"key": "thehagueuas", "name": "De Haagse Hogeschool", "kind": "list",
+     "url": "https://werkenbijdehaagse.nl/nl/vacatureoverzicht/",
+     "id": r"/nl/vacatures/[^/]+-(\d+)/", "body": ".type-job .elementor-widget-theme-post-content", "date_scope": ".type-job", "text_date": True},
+    {"key": "ihe", "name": "IHE Delft Institute for Water Education", "kind": "embedded",
+     "url": "https://join.un-ihe.org/", "view": "Vacancy publications OutSite",
+     "id": r"/vacancy-publication/([^/]+)/?", "body": "main", "text_date": True},
+    {"key": "uvh", "name": "University of Humanistic Studies", "kind": "embedded",
+     "url": "https://werkenbij.uvh.nl/vacaturebeschrijvingen-promovendus/overzicht",
+     "view": "Vacaturebeschrijvingen Promovendus", "id": r"/vacaturebeschrijvingen-promovendus/([^/]+)/?",
+     "body": "main", "doctoral_view": True},
     {"key": "tno", "name": "TNO", "kind": "list",
      "url": "https://www.tno.nl/en/careers/vacancies/", "page": "pager_page={}",
      "id": r"/en/careers/vacancies/(\d{4}/\d{2}/[^/]+)/", "body": "main"},
@@ -110,7 +129,7 @@ _DATE = (r"(?P<iso>\d{4}-\d{2}-\d{2})|(?P<d>\d{1,2})(?:st|nd|rd|th)?[\s/.-]+(?:o
 # A labelled application deadline only: starting dates and interview dates must never match.
 DEADLINE = re.compile(
     r"\b(?:(?:application |the )?deadline(?: for (?:this |the )?(?:applications?|applying|vacancy|submissions?))?(?: is| was)?(?: on)?"
-    r"|closing date(?: for applications)?(?: is)?|closes on|(?:please )?apply (?:by|before|until|no later than|not later than)"
+    r"|can be sent by|apply up to and including|closing date(?: for applications)?(?: is)?|closes on|(?:please )?apply (?:by|before|until|no later than|not later than)"
     r"|applications? (?:received |submitted |should be submitted |must be submitted )?(?:until|by|before|no later than)|sluit(?:ingsdatum(?: is)?| op)|deadline voor sollicit\w+(?: is)?"
     r"|(?:solliciteer|reageer|solliciteren|reageren)(?: op deze vacature)?(?: kan)?(?: uiterlijk)?(?: voor| tot(?: en met| uiterlijk)?| uiterlijk| t/m)?)"
     r"\s*[:\-–]?\s*(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+|(?:maan|dins|woens|donder|vrij|zater|zon)dag\s+)?(?:" + _DATE + ")",
@@ -119,6 +138,8 @@ DEADLINE = re.compile(
 
 def is_doctoral(title):
     """Whether a title names a PhD position rather than a postdoc or PhD support staff."""
+    if netherlands.is_non_phd_doctorate(title):
+        return False
     if not netherlands.DOCTORAL.search(title) or re.search(
         r"\bph\.?d[\s-]+(?:office\w*|coordinator|programme (?:officer|manager|coordinator)|advis\w+|council|support)\b", title, re.I,
     ):
@@ -232,23 +253,53 @@ def list_links(read, config):
     links, missing = read_pages(read, config)
     if missing:
         again, rows_missing = read_pages(read, config)
+        if rows_missing is None:
+            links.update(again)
+            return links, None
         total = max(len(links) + missing, len(again) + rows_missing)
         links.update({key: value for key, value in again.items() if key not in links})
         missing = max(0, total - len(links))
     return links, missing
 
 
+def embedded_vacancies(payload, config):
+    """Read the named public recruitment table already embedded in the page."""
+    source = payload.decode("utf-8-sig") if isinstance(payload, bytes) else payload
+    decoder = json.JSONDecoder()
+    for match in re.finditer(r'\{\s*"data"\s*:\s*\[', source):
+        data, _ = decoder.raw_decode(source, match.start())
+        meta = data.get("meta") or {}
+        if meta.get("name") != config["view"]:
+            continue
+        if not (meta.get("state") or {}).get("firstPage") or not (meta.get("state") or {}).get("lastPage"):
+            raise ValueError("the public vacancy table is paginated")
+        return data["data"]
+    raise ValueError("the public vacancy table was not found")
+
+
 def read_pages(read, config):
     host = urlsplit(config["url"]).hostname
     pattern = re.compile(config["id"])
     links, rows, previous = {}, 0, None
+    reached_limit = False
     for page in range(MAX_PAGES if config.get("page") else 1):
         url = config["url"]
         if config.get("page"):
             url += "?" + config["page"].format(page + config.get("first", 0))
         payload = read(url)
         found = {}
-        if config["kind"] == "sitemap":
+        if config["kind"] == "embedded":
+            vacancies = embedded_vacancies(payload, config)
+            if not vacancies:
+                return {}, 0
+            entries = []
+            for item in vacancies:
+                columns = item.get("columns") or {}
+                title = (columns.get("KnWCITitl") or columns.get("U007") or columns.get("U001") or {}).get("value")
+                if not isinstance(title, str) or not item.get("link"):
+                    raise ValueError("vacancy table row has no title or link")
+                entries.append((item["link"], title, None))
+        elif config["kind"] == "sitemap":
             try:
                 # Decode first: LUMC declares UTF-16 but sends UTF-8.
                 root = ET.fromstring(payload.decode("utf-8-sig") if isinstance(payload, bytes) else payload)
@@ -267,7 +318,12 @@ def read_pages(read, config):
             if target.scheme != "https" or target.hostname != host or not match:
                 continue
             card = anchor.css.closest(config["card"]) if anchor is not None and config.get("card") else None
-            tagged = bool(card and config.get("phd") and re.search(config["phd"], str(card).split(">", 1)[0]))
+            if card and config.get("title"):
+                label = card.select_one(config["title"])
+                if label:
+                    title = label.get_text(" ", strip=True)
+            tagged = config.get("doctoral_view", False) or bool(
+                card and config.get("phd") and re.search(config["phd"], str(card).split(">", 1)[0]))
             cell = card.select_one(config["date"]) if card and config.get("date") else None
             closing = text_deadline("closing date " + cell.get_text(" ", strip=True)) if cell else None
             query = f"?{target.query}" if target.query else ""
@@ -275,13 +331,26 @@ def read_pages(read, config):
             # Prefer the English copy when a sitemap lists one vacancy in two languages.
             if not old or (config["kind"] == "sitemap" and "/en/" in target.path):
                 found[match[1]] = (f"https://{host}{target.path}{query}", title, tagged, closing)
+        if config.get("count"):
+            expected = next(filter(None, (re.fullmatch(config["count"], h.get_text(" ", strip=True))
+                                         for h in soup.select("h2"))), None)
+            if not expected or int(expected[1]) != len(found):
+                raise ValueError("the vacancy list did not contain its advertised number of jobs")
+            if not found:
+                return {}, 0
+        if not found and config.get("empty") and re.search(config["empty"], soup.get_text(" ", strip=True), re.I):
+            return {}, 0
+        if config["kind"] == "embedded" and len(found) != len(vacancies):
+            raise ValueError("unrecognized vacancy URL in the public table")
         if not found or found.keys() == previous:
             break  # Past the end, boards show either nothing or their last page again.
         rows, previous = rows + len(found), found.keys()
         links.update({key: value for key, value in found.items() if key not in links})
+    else:
+        reached_limit = bool(config.get("page"))
     if not links:
         raise ValueError("no vacancy links recognized")
-    return links, rows - len(links)
+    return links, None if reached_limit else rows - len(links)
 
 
 def job_posting(soup):
@@ -320,7 +389,8 @@ def read_ad(payload, config, url, listed_title="", today=None):
     description = max(candidates, key=len)
     valid = str(data.get("validThrough") or "")
     structured = valid if re.fullmatch(r"\d{4}-\d{2}-\d{2}", valid) else netherlands.local_date(valid)
-    shown = text_deadline(" ".join((body or soup).get_text(" ").split()))
+    date_scope = soup.select_one(config["date_scope"]) if config.get("date_scope") else body
+    shown = text_deadline(" ".join((date_scope or soup).get_text(" ").split()))
     return {"title": title, "description": description if len(description) >= MIN_FULL_TEXT else "",
             "deadline": (shown or structured) if config.get("text_date") else (structured or shown or counted)}
 
@@ -328,7 +398,9 @@ def read_ad(payload, config, url, listed_title="", today=None):
 def list_postings(read, config, known=(), today=None):
     links, missing = list_links(read, config)
     result, failures, stale, consecutive = [], [], 0, 0
-    if missing:
+    if missing is None:
+        failures.append(f"{config['key']}: the listing page limit was reached; coverage is incomplete")
+    elif missing:
         failures.append(f"{config['key']}: the list changed order between pages; {missing} ads were not shown")
     for identifier, (url, listed_title, tagged, closing) in links.items():
         path = unquote(urlsplit(url).path).rstrip("/")
@@ -359,7 +431,8 @@ def list_postings(read, config, known=(), today=None):
             break
         if ad and possible and states_phd_track(ad["description"]):
             tagged, hinted = True, False
-        if ad and (hinted or tagged or is_doctoral(ad["title"]) or is_doctoral(slug)):
+        if (ad and not netherlands.is_non_phd_doctorate(ad["title"])
+                and (hinted or tagged or is_doctoral(ad["title"]) or is_doctoral(slug))):
             ad["deadline"] = ad["deadline"] or closing
             result.append(posting(config, identifier.replace("/", "-"), url, **ad, _hinted=hinted))
     return result, len(links), failures, stale
@@ -471,7 +544,9 @@ def match_postings(jobs, postings, linked=None):
         openings[key] = opening[:160] if len(opening) >= 80 else None
     by_opening = {}
     for post in postings:
-        hits = [key for key, opening in openings.items() if opening and opening in texts[post["job_id"]]]
+        hits = [key for key, opening in openings.items()
+                if current[key]["institution"] == post["institution"]
+                and opening and opening in texts[post["job_id"]]]
         by_opening[post["job_id"]] = hits
     opening_counts = {}
     for hits in by_opening.values():

@@ -317,22 +317,37 @@ status when any source or ad check failed. Use `summary` for the latest outcomes
 The JSON output is intended for local use. Check the publishers' terms before
 redistributing any vacancy text.
 
-**Coverage.** Of the 14 research universities, 11 career sites are read
-directly, as are all 7 university medical centers and 9 research institutes
-(AMOLF, ARCNL, ASTRON, CWI, DIFFER, KNAW, Nikhef, SRON, TNO). A live run on
-2026-12-23 stored 264 positions: 239 from AcademicTransfer, of which 202 were linked
-to the employer's own ad, and 25 found only on employer sites. Two runs with the
-default budget gave 238 of them full text; later runs fill in the rest. These sites
-are not read directly:
+**Coverage.** The [institution audit](nl-institution-coverage.tsv) records the
+Dutch DUO/RIO snapshot and the outcome for each institution. The December 2026
+[DUO address file](https://duo.nl/open_onderwijsdata/hoger-onderwijs/adressen/hogescholen-en-universiteiten.jsp)
+contains 18 research universities and 36 universities of applied sciences. The
+[NVAO overview](https://www.nvao.net/files/attachments/.14666/NVAO-SAR-ENQA-Review-2026.pdf#page=11)
+includes the transnational University of Limburg as a nineteenth research
+university. It is included separately and its Maastricht recruitment route is
+already linked. The [DUO recognition register](https://onderwijsdata.duo.nl/datasets/overzicht-erkenningen-ho)
+adds 62 institution codes with an `ACTUEEL` record at a named Dutch study
+location and two Dutch providers that were confirmed independently, including
+Saba in the Caribbean Netherlands. The 119 codes
+are the audit denominator, including separate codes
+where the register lists affiliated or related providers. Published programme
+recognition establishes institution scope, while the actual job advertisement
+determines whether it belongs in the search.
 
-| Employer | Reason | Current route |
-| :--- | :--- | :--- |
-| Tilburg University | Vacancy list needs JavaScript | AcademicTransfer |
-| Wageningen University & Research | List needs JavaScript; its sitemap lists removed ads | AcademicTransfer |
-| Open Universiteit | Its careers page links to AcademicTransfer | AcademicTransfer |
-| NIOZ | Vacancy list needs JavaScript | AcademicTransfer, if published there |
-| HFML-FELIX, NSCR | Pages stated that there were no vacancies, so no ad layout could be checked | AcademicTransfer, if published there |
-| University of Humanistic Studies | Vacancies are on a separate HR portal | AcademicTransfer, if published there |
+The adapters check 14 of 19 government-funded research universities, one of
+36 applied-sciences institutions, two of 64 other recognised institutions,
+all seven university medical centers and nine of twelve research institutes
+in the audit. An automated row means a source was configured. Its actual
+availability and vacancy count are reported on each run. A manual or unresolved
+row cannot establish that the institution has no open PhD position. The
+explicit-empty rows reflect a statement on the inspected vacancy page.
+
+The Hague University of Applied Sciences lists a mixed PhD/postdoc opening
+with a doctoral track that explicitly accepts master's graduates. IHE Delft
+lists a PhD post with registration at Wageningen. These follow the same
+source and deduplication rules as university vacancies. Research vacancies
+at teaching-focused schools are included if the text advertises a PhD track.
+A general doctoral admissions page or a vacancy that only requires an earned
+PhD does not itself constitute an open PhD position.
 
 Employer sites are filtered by title or by the employer's own PhD category.
 Physician-researcher and combined training posts ("arts-onderzoeker", "AIOTHO") are

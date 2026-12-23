@@ -373,11 +373,11 @@ class MatchingTests(unittest.TestCase):
             [posted(1, "PhD position in Sensor Design (1.0 FTE)"), posted(2, "PhD in Optics")])
         self.assertEqual((pairs, ambiguous), ({"nl_example_1": "academictransfer_1"}, []))
 
-    def test_copied_opening_matches_different_titles_and_affiliated_employers(self):
+    def test_copied_opening_does_not_match_different_employers(self):
         pairs, _ = employers.match_postings(
             [listed(1, "PhD Sensors", "Example Medical Center", EXCERPT)],
             [posted(1, "Promovendus sensoren", description="About us. " + EXCERPT.replace("…", " and more."))])
-        self.assertEqual(pairs, {"nl_example_1": "academictransfer_1"})
+        self.assertEqual(pairs, {})
 
     def test_identical_titles_are_split_by_text_or_reported_never_guessed(self):
         other = EXCERPT.replace("sensors", "lasers")
@@ -405,6 +405,37 @@ class MatchingTests(unittest.TestCase):
         self.assertEqual(employers.employer_deadline("2099-01-30", "2099-01-31"), "2099-01-30")
         for stated in (None, "2099-01-20", "2099-01-31", "2099-02-01", "2099-06-30"):
             self.assertEqual(employers.employer_deadline(stated, "2099-01-31"), "2099-01-31")
+
+
+class CoverageSourceTests(unittest.TestCase):
+    def test_non_phd_doctorate_is_excluded_but_mixed_call_can_qualify(self):
+        self.assertFalse(employers.is_doctoral("Professional Doctorate in Design"))
+        self.assertFalse(employers.is_doctoral("Engineering Doctorate in Energy"))
+        self.assertTrue(employers.is_doctoral("PhD or EngD in Energy"))
+
+    def test_paginated_board_reports_limit_even_if_all_pages_have_distinct_ads(self):
+        config = {"key": "example", "name": "Example University", "kind": "list",
+                  "url": "https://example.nl/jobs", "id": r"/jobs/(\d+)", "page": "page={}"}
+
+        def read(url):
+            n = url.rsplit("=", 1)[-1]
+            return f'<a href="/jobs/{n}">PhD {n}</a>'
+
+        with patch.object(employers, "MAX_PAGES", 2):
+            rows, missing = employers.list_links(read, config)
+        self.assertEqual(len(rows), 2)
+        self.assertIsNone(missing)
+
+    def test_named_embedded_vacancies_distinguish_empty_from_unavailable(self):
+        config = next(item for item in employers.EMPLOYERS if item["key"] == "ihe")
+        table = {"data": [], "meta": {"name": config["view"], "state": {"firstPage": True, "lastPage": True}}}
+        read = lambda url: "<script>" + json.dumps(table) + "</script>"
+        self.assertEqual(employers.list_links(read, config), ({}, 0))
+        table["data"] = [{"link": "/vacancy-publication/optics", "columns": {"KnWCITitl": {"value": "PhD in Optics"}}}]
+        self.assertIn("optics", employers.list_links(read, config)[0])
+        table["meta"]["state"]["lastPage"] = False
+        with self.assertRaisesRegex(ValueError, "paginated"):
+            employers.list_links(read, config)
 
 
 class RefreshTests(unittest.TestCase):
@@ -485,6 +516,19 @@ class RefreshTests(unittest.TestCase):
             self.assertTrue(record["description"].startswith("Employer text."))
             self.assertFalse(record["needs_full_description"])
             self.assertEqual({p["url"] for p in record["postings"]}, {AD, self.postings[0]["url"]})
+
+    def test_employer_only_run_updates_the_text_of_paired_ads(self):
+        self.refresh(source="academictransfer", verify_details=0)
+        self.postings = [self.employer_ad()]
+        self.assertTrue(self.refresh(source="employers"))
+        initial, = self.jobs()
+        self.assertFalse(initial["needs_full_description"])
+        self.assertIn("Employer text.", initial["description"])
+        self.postings[0]["description"] = "Updated official text. " * 40
+        self.assertTrue(self.refresh(verify_details=0))
+        updated, = self.jobs()
+        self.assertEqual(updated["id"], KEY)
+        self.assertIn("Updated official text.", updated["description"])
 
     def test_employer_only_ad_is_verified_updated_and_keeps_manual_state(self):
         self.postings = [self.employer_ad(2, "PhD in Optics")]
