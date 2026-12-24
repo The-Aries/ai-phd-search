@@ -501,7 +501,9 @@ def recruitee_postings(read, config):
 def recheck(read, config, ad, today):
     """Check a tracked ad that its employer no longer lists; absence alone never closes it."""
     try:
-        found = config.get("read_ad", read_ad)(read(ad["url"]), config, ad["url"], ad["title"], today)
+        # A public page that only loads its text with JavaScript names the address of that text.
+        address = config["ad_url"](ad["url"]) if config.get("ad_url") else ad["url"]
+        found = config.get("read_ad", read_ad)(read(address), config, ad["url"], ad["title"], today)
     except HTTPError as err:
         return {"url": ad["url"], "result": {410: "removed", 404: "link_unavailable"}.get(err.code, "check_failed")}
     except (OSError, ValueError):

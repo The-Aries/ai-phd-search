@@ -172,7 +172,7 @@ class SyncTest(unittest.TestCase):
         report = {"key": "ethz", "outcome": outcome, "listed": 9, "phd": len(jobs), "stale": 0,
                   "failures": [] if outcome == "complete" else ["ethz: broken"]}
         with patch.object(ch, "discover", return_value=(jobs, checks or {}, [report])), redirect_stderr(io.StringIO()):
-            return app.command_scrape_switzerland()
+            return app.command_scrape_employers("ch")
 
     def rows(self, **options):
         output = io.StringIO()

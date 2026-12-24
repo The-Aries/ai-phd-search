@@ -417,7 +417,7 @@ application history as the German and Dutch syncs, over public HTTP.
 
 ```bash
 ./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region ch
-./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region ch --ch-employer ethz --ch-employer epfl
+./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region ch --employer ethz --employer epfl
 ./.venv/bin/python ai_phd_search.py --data-dir /path/to/data list --region ch --urgent
 ./.venv/bin/python ai_phd_search.py --data-dir /path/to/data list --region ch --verified-only --json
 ```
@@ -448,6 +448,23 @@ universities are read. Geneva answers with a captcha page and Lausanne excludes 
 readers, so both need a browser. PhD positions at applied sciences and teacher education
 institutions generally run with a partner university that awards the degree.
 Research institutes and hospitals were added by hand and are not a complete list.
+
+### Norway
+
+This country uses the same command, options and evidence rules as the Swiss sync.
+
+```bash
+./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region no
+./.venv/bin/python ai_phd_search.py --data-dir /path/to/data list --region no --urgent
+```
+
+- **Norway** (`no`, [audit](no-institution-coverage.tsv) after the
+  [NOKUT list](https://www.nokut.no/en/higher-education/higher-education-institutions/)).
+  Jobbnorge carries nearly all universities and offers a public interface. The portal of
+  the labour administration NAV adds research institutes, hospitals and private colleges.
+  It limits requests and may answer HTTP 429; the run then reports `nav: failed`.
+  Jobbnorge keeps the text of closed ads, so an ad that leaves its list is shown as
+  unconfirmed, not as removed.
 
 ### Personal matching and digest
 
