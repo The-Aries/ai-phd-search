@@ -100,6 +100,8 @@ The default UK search still uses its configured FindAPhD and jobs.ac.uk feeds.
 The [Netherlands sync](#netherlands-job-data-sync-without-an-agent) uses the
 [AcademicTransfer PhD search](https://www.academictransfer.com/en/jobs/?function_types=1)
 and the career sites of Dutch universities, medical centers and research institutes.
+The [Switzerland sync](#switzerland-job-data-sync-without-an-agent) reads Swiss
+universities, research institutes and hospitals directly.
 Germany mode combines three kinds of sources:
 
 - The [Max Planck Society's official jobs RSS](https://www.mpg.de/feeds/jobs.rss).
@@ -406,6 +408,46 @@ publishes some school-wide calls on AcademicTransfer and the individual projects
 its own site, so both can appear. Its vacancy list also changes order between pages,
 which can hide a few ads from a run. The list is then read a second time, and the run
 reports `partial` with the number of ads still not shown.
+
+### Switzerland job data sync without an agent
+
+Switzerland has no national portal that permits automated reading, so each
+employer's own career site is read. The sync uses the same SQLite jobs and
+application history as the German and Dutch syncs, over public HTTP.
+
+```bash
+./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region ch
+./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region ch --ch-employer ethz --ch-employer epfl
+./.venv/bin/python ai_phd_search.py --data-dir /path/to/data list --region ch --urgent
+./.venv/bin/python ai_phd_search.py --data-dir /path/to/data list --region ch --verified-only --json
+```
+
+A full run takes a few minutes. Hosts are read in parallel and each host gets
+at least two seconds between requests. `overview` has the topic, a short excerpt,
+posting date, start, term and an industry collaboration cue. Missing values stay empty.
+
+- **Titles.** German, French, Italian and English doctoral titles are recognized.
+  Assistant posts ("Assistenz", "assistant diplômé") are included only when their
+  text offers the holder an own dissertation. Some offer it as an option.
+- **Deadlines.** Career centers keep an end of publication that can be weeks or years
+  after the closing date, even on rolling calls. Only a date stated in the ad is stored.
+- **Languages.** A German and an English copy of one ad are joined when the employer
+  uses one vacancy number, or when the same office published both at the same time.
+- **USI** publishes calls as PDF files on a host that refuses automated reading. The
+  link is kept, without text, and marked for manual verification.
+
+An ad that disappears from a list is checked on its own page and is not closed by
+absence alone. Statuses, notes and manual edits are kept. The run exits with a nonzero
+status when a source or ad failed.
+
+**Coverage.** The [institution audit](ch-institution-coverage.tsv) follows the
+[swissuniversities list](https://www.swissuniversities.ch/en/topics/studying/accredited-swiss-higher-education-institutions)
+of accredited institutions, read in December 2026: 12 universities, 10 universities of
+applied sciences, 18 institutions of teacher education and 14 others. Ten of the 12
+universities are read. Geneva answers with a captcha page and Lausanne excludes automated
+readers, so both need a browser. PhD positions at applied sciences and teacher education
+institutions generally run with a partner university that awards the degree.
+Research institutes and hospitals were added by hand and are not a complete list.
 
 ### Personal matching and digest
 

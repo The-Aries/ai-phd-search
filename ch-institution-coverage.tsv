@@ -1,0 +1,74 @@
+group	institution	status	entry_url	reason
+university	EPFL	automated	https://careers.epfl.ch/	Read by the 'epfl' source.
+university	ETH Zurich	automated	https://jobs.ethz.ch/	Read by the 'ethz' source.
+university	University of Basel	automated	https://jobs.unibas.ch/	Read by the 'unibas' source.
+university	University of Bern	automated	https://jobs.unibe.ch/	Read by the 'unibe' source.
+university	University of Fribourg	automated	https://www.unifr.ch/sp/fr/postes-vacants.html	Read by the 'unifr' source.
+university	University of Lucerne	automated	https://www.unilu.ch/en/university/personnel/human-resources-department/vacancies/	Read by the 'unilu' source.
+university	University of Neuchâtel	automated	https://www.unine.ch/emploi/	Read by the 'unine' source.
+university	University of St. Gallen	automated	https://jobs.unisg.ch/	Read by the 'unisg' source.
+university	Università della Svizzera italiana	automated	https://www.usi.ch/en/university/work-with-us/job-opportunities	Read by the 'usi' source.
+university	University of Zurich	automated	https://jobs.uzh.ch/	Read by the 'uzh' source.
+university	University of Geneva	manual	https://jobs.unige.ch/	The job portal answers automated readers with a captcha page. Open it in a browser.
+university	University of Lausanne	manual	https://www.unil.ch/	The recruiting system excludes automated readers in robots.txt. Open the vacancy page in a browser.
+applied_sciences	BFH Bern University of Applied Sciences	automated	https://www.bfh.ch/en/about-bfh/careers/jobs/	Read by the 'bfh' source.
+applied_sciences	FHGR University of Applied Sciences of the Grisons	automated	https://jobs.fhgr.ch/Jobs/All	Read by the 'fhgr' source.
+applied_sciences	FHNW University of Applied Sciences and Arts Northwestern Switzerland	automated	https://apply.refline.ch/655298/search.html	Read by the 'fhnw' source.
+applied_sciences	SUPSI	automated	https://www.supsi.ch/lavora-con-noi	Read by the 'supsi' source.
+applied_sciences	ZHAW Zurich University of Applied Sciences	automated	https://www.zhaw.ch/en/jobs/vacant-positions	Read by the 'zhaw' source.
+applied_sciences	HES-SO University of Applied Sciences and Arts Western Switzerland	partial	https://www.hes-so.ch/	HEIG-VD and HES-SO Valais-Wallis are read ('heig', 'hevs'). The other member schools publish separately and are not read.
+applied_sciences	HSLU Lucerne University of Applied Sciences and Arts	manual	https://www.hslu.ch/	The site refuses automated readers (HTTP 503). Open it in a browser.
+applied_sciences	Kalaidos University of Applied Sciences	no_opening_seen	https://www.kalaidos-fh.ch/de-CH/ueber-uns/karriere	No doctoral opening was seen on the vacancy page on 2026-12-24. This does not establish that there is none elsewhere.
+applied_sciences	OST Eastern Switzerland University of Applied Sciences	manual	https://jobs-ost.ch	The vacancy list needs JavaScript. Open it in a browser.
+applied_sciences	ZHdK Zurich University of the Arts	unresolved	https://www.zhdk.ch/	No public vacancy link was recognized on the homepage.
+teacher_education	HEP-BEJUNE	automated	https://recrutement.hep-bejune.ch/	Read by the 'hepbejune' source.
+teacher_education	PHSG St. Gallen University of Teacher Education	automated	https://stellen-phsg.ch/stellenangebote.html	Read by the 'phsg' source.
+teacher_education	PH Zürich	automated	https://apply.refline.ch/590724/search.html	Read by the 'phzh' source.
+teacher_education	PH FHNW	automated	https://apply.refline.ch/655298/search.html	Read by the 'fhnw' source.
+teacher_education	SUPSI-DFA	automated	https://www.supsi.ch/lavora-con-noi	Read by the 'supsi' source.
+teacher_education	HEP Vaud	no_opening_seen	https://www.hepl.ch/accueil/a-propos/offres-demploi.html	No doctoral opening was seen on the vacancy page on 2026-12-24. This does not establish that there is none elsewhere.
+teacher_education	HEP-VS / PH-VS	no_opening_seen	https://www.hepvs.ch/fr/offres-d-emploi-146/	No doctoral opening was seen on the vacancy page on 2026-12-24. This does not establish that there is none elsewhere.
+teacher_education	PHGR	no_opening_seen	https://phgr.ch/ueber-uns/jobs-karriere/	No doctoral opening was seen on the vacancy page on 2026-12-24. This does not establish that there is none elsewhere.
+teacher_education	PH Luzern	no_opening_seen	https://www.phlu.ch/ueber-uns/karriere	No doctoral opening was seen on the vacancy page on 2026-12-24. This does not establish that there is none elsewhere.
+teacher_education	PHSH	no_opening_seen	https://www.phsh.ch/ueber-uns/offene-stellen	No doctoral opening was seen on the vacancy page on 2026-12-24. This does not establish that there is none elsewhere.
+teacher_education	PHSZ	no_opening_seen	https://www.phsz.ch/ph-schwyz/aktuelles/stellen	No doctoral opening was seen on the vacancy page on 2026-12-24. This does not establish that there is none elsewhere.
+teacher_education	PHBern	manual	https://www.phbern.ch/ueber-die-phbern/arbeiten-an-der-phbern/offene-stellen	The page leads to the canton's shared portal, which was not filtered by school.
+teacher_education	NMS Bern	unresolved	https://www.nms.ch/	The address checked redirects elsewhere; the vacancy page was not found.
+teacher_education	PHTG	unresolved	https://www.phtg.ch/	The address checked redirects elsewhere; the vacancy page was not found.
+teacher_education	PH Zug	unresolved	https://www.zg.ch/de/ph-zug	The address checked redirects elsewhere; the vacancy page was not found.
+teacher_education	HfH	unresolved	https://www.hfh.ch/	No public vacancy link was recognized on the pages checked.
+teacher_education	hlo Hochschule für Logopädie Ostschweiz	unresolved	https://www.shlr.ch/	No public vacancy link was recognized on the pages checked.
+teacher_education	SFUVET / EHB	unresolved	https://www.ehb.swiss/	No public vacancy link was recognized on the pages checked.
+other_institution	Stiftung Universitäre Fernstudien Schweiz (UniDistance Suisse)	automated	https://unidistance.ch/en/career	Read by the 'unidistance' source.
+other_institution	IHEID Geneva Graduate Institute	manual	https://erecruit.graduateinstitute.ch/recrutement/?page=advertisement	The recruiting host sends an incomplete certificate chain, so it cannot be verified automatically.
+other_institution	Swiss Federal Institute of Sport Magglingen (SFISM)	manual	https://www.ehsm.admin.ch/de/offene-stellen	Vacancies are in the federal job portal, which was not filtered by employer.
+other_institution	HWZ	no_opening_seen	https://fh-hwz.ch/de/ueber-uns/arbeiten-an-der-hwz	No doctoral opening was seen on the vacancy page on 2026-12-24. This does not establish that there is none elsewhere.
+other_institution	Franklin University Switzerland	no_opening_seen	https://www.fus.edu/about-franklin/job-opportunities	No doctoral opening was seen on the vacancy page on 2026-12-24. This does not establish that there is none elsewhere.
+other_institution	Swiss TCM UNI	no_opening_seen	https://www.tcmuni.ch/karriere/	No doctoral opening was seen on the vacancy page on 2026-12-24. This does not establish that there is none elsewhere.
+other_institution	IMD	unresolved	https://jobs.imd.org	The listing was opened but its content was not examined in detail.
+other_institution	César Ritz Colleges Switzerland	unresolved	https://www.cesarritzcolleges.edu/	No vacancy list could be read on the pages checked.
+other_institution	Glion Institute of Higher Education	unresolved	https://www.glion.edu/	No vacancy list could be read on the pages checked.
+other_institution	Les Roches Global Hospitality Education	unresolved	https://lesroches.edu/	No vacancy list could be read on the pages checked.
+other_institution	Swiss Business School SBS	unresolved	https://www.sbs.edu/	No vacancy list could be read on the pages checked.
+other_institution	Hochschulinstitut Schaffhausen HSSH	unresolved	https://www.hssh.ch/	No vacancy list could be read on the pages checked.
+other_institution	Swiss UMEF	unresolved	https://www.umef-university.ch/	No vacancy list could be read on the pages checked.
+other_institution	Theologische Hochschule Chur	unresolved	https://www.thchur.ch/	No vacancy list could be read on the pages checked.
+research_institute	Paul Scherrer Institute (PSI)	automated	https://www.psi.ch/en/hr/job-opportunities	Read by the 'psi' source.
+research_institute	Empa	automated	https://apply.refline.ch/673276/search.html	Read by the 'empa' source.
+research_institute	Eawag	automated	https://apply.refline.ch/673277/search.html	Read by the 'eawag' source.
+research_institute	WSL	automated	https://apply.refline.ch/273855/search.html	Read by the 'wsl' source.
+research_institute	SIB Swiss Institute of Bioinformatics	automated	https://apply.refline.ch/499599/search.html	Read by the 'sib' source.
+research_institute	Swiss TPH	automated	https://jobs.swisstph.ch/Jobs/All	Read by the 'swisstph' source.
+research_institute	Idiap Research Institute	automated	https://www.idiap.ch/en/careers/	Read by the 'idiap' source.
+research_institute	CSEM	automated	https://www.csem.ch/en/jobs/	Read by the 'csem' source.
+research_institute	CERN	automated	https://careers.cern/jobs/	Read by the 'cern' source.
+research_institute	Friedrich Miescher Institute (FMI)	unresolved	https://www.fmi.ch/	No readable list of open positions was found.
+research_institute	Institute for Research in Biomedicine (IRB)	unresolved	https://www.irb.usi.ch/	No readable list of open positions was found.
+research_institute	Institute of Oncology Research (IOR)	unresolved	https://www.ior.usi.ch/	No readable list of open positions was found.
+research_institute	Agroscope	unresolved	https://www.agroscope.admin.ch/	No readable list of open positions was found.
+hospital	University Hospital Basel	automated	https://jobs.unispital-basel.ch/	Read by the 'usb' source.
+hospital	University Hospital Zurich	automated	https://www.usz.ch/	Read by the 'usz' source.
+hospital	Balgrist University Hospital	automated	https://www.balgrist.ch/	Read by the 'balgrist' source.
+hospital	Inselspital Bern	manual	https://jobs.inselgruppe.ch/	The vacancy list needs JavaScript. Open it in a browser.
+hospital	CHUV Lausanne	manual	https://www.chuv.ch/	The vacancy list needs JavaScript. Open it in a browser.
+hospital	HUG Geneva	manual	https://www.hug.ch/	The recruiting system excludes automated readers in robots.txt. Open it in a browser.

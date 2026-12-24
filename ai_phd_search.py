@@ -15,6 +15,7 @@ import dutch_employers
 import germany
 import german_universities
 import netherlands
+import swiss_employers
 try:
     from curl_cffi import requests as cffi_requests
 except ImportError:
@@ -31,9 +32,21 @@ REGION_SOURCES = {
     "uk": ("findaphd", "jobsacuk"),
     "de": (germany.SOURCE, german_universities.SOURCE, german_universities.DIRECT_SOURCE),
     "nl": (netherlands.SOURCE, dutch_employers.SOURCE),
+    "ch": (swiss_employers.SOURCE,),
 }
-EVIDENCE_REGIONS = ("de", "nl")
-EVIDENCE_SOURCES = REGION_SOURCES["de"] + REGION_SOURCES["nl"]
+EVIDENCE_REGIONS = ("de", "nl", "ch")
+EVIDENCE_SOURCES = tuple(source for region in EVIDENCE_REGIONS for source in REGION_SOURCES[region])
+REGION_NAMES = {"de": "Germany", "nl": "Netherlands", "ch": "Switzerland"}
+REGION_ZONES = {"nl": netherlands.TIMEZONE, "ch": swiss_employers.TIMEZONE}
+
+
+def region_zone(region):
+    return REGION_ZONES.get(region, germany.ZoneInfo("Europe/Berlin"))
+
+
+def source_region(source):
+    """The evidence region that a source, or one part of it such as "source:key", belongs to."""
+    return next((region for region in EVIDENCE_REGIONS if source.split(":", 1)[0] in REGION_SOURCES[region]), "de")
 
 
 def parse_region(value):
@@ -41,10 +54,11 @@ def parse_region(value):
         "uk": "uk", "gb": "uk", "united kingdom": "uk",
         "de": "de", "germany": "de", "deutschland": "de",
         "nl": "nl", "netherlands": "nl", "nederland": "nl",
+        "ch": "ch", "switzerland": "ch", "schweiz": "ch", "suisse": "ch",
     }
     normalized = aliases.get(value.strip().lower())
     if not normalized:
-        raise argparse.ArgumentTypeError("supported regions: uk (United Kingdom), de (Germany), nl (Netherlands)")
+        raise argparse.ArgumentTypeError("supported regions: uk (United Kingdom), de (Germany), nl (Netherlands), ch (Switzerland)")
     return normalized
 
 
@@ -1310,8 +1324,7 @@ def refresh_regional_jobs(conn, jobs, official_checks=None, *, region):
     """Refresh evidence and source fields without touching the application workflow."""
     added = refreshed = 0
     when = now_iso()
-    zone = netherlands.TIMEZONE if region == "nl" else germany.ZoneInfo("Europe/Berlin")
-    today = datetime.datetime.now(zone).date().isoformat()
+    today = datetime.datetime.now(region_zone(region)).date().isoformat()
     sources = REGION_SOURCES[region]
     official_checks = official_checks or {}
     for job in jobs:
@@ -1354,7 +1367,7 @@ def refresh_regional_jobs(conn, jobs, official_checks=None, *, region):
         if listed:
             source_url = job.get("_listing_url", url)
             add_job_posting(conn, key, source, external, source_url, scraped_at=when)
-            if region == "de" and (job.get("_posted") or job.get("_subjects")):
+            if region in ("de", "ch") and (job.get("_posted") or job.get("_subjects")):
                 conn.execute(
                     "INSERT INTO de_listing_info VALUES (?, ?, ?, ?) ON CONFLICT(source, external_id) "
                     "DO UPDATE SET posted=COALESCE(excluded.posted,posted), "
@@ -1815,6 +1828,52 @@ def command_scrape_netherlands(max_pages=0, verify_details=8, source="all", *, e
     return not failures
 
 
+def command_scrape_switzerland(employer_keys=()):
+    source = swiss_employers.SOURCE
+    today = datetime.datetime.now(swiss_employers.TIMEZONE).date().isoformat()
+    marks = ",".join("?" for _ in DE_CLOSED)
+    with db_session() as conn:
+        tracked = [dict(row) for row in conn.execute(
+            "SELECT j.id AS job_id, j.url, j.title FROM jobs j JOIN job_postings p "
+            "ON p.job_id = j.id AND p.external_id = j.id LEFT JOIN de_job_refresh d ON d.job_id = j.id "
+            f"WHERE p.source = ? AND COALESCE(d.official_result NOT IN ({marks}), 1)", (source, *DE_CLOSED),
+        )]
+    employers = tuple(config for config in swiss_employers.EMPLOYERS
+                      if not employer_keys or config["key"] in employer_keys)
+    found, checks, reports = swiss_employers.discover(employers, tracked=tracked, today=today)
+    ads = dutch_employers.merge_copies(found)
+    failures = [text for item in reports for text in item["failures"]]
+    for item in reports:
+        count = sum(ad["job_id"].startswith(f"ch_{item['key']}_") for ad in ads)
+        print(f"[Switzerland] {item['key']}: {item['outcome']}, {item['listed']} listed, {count} PhD", file=sys.stderr)
+    for ad in ads:
+        ad["needs_full_description"] = not ad["description"]
+        checks[ad["job_id"]] = dutch_employers.ad_check(ad, today)
+        if ad.get("_unread"):  # Listed by the employer, but the ad itself could not be opened.
+            checks[ad["job_id"]]["result"] = ad["_unread"]
+    with db_session() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        for ad in ads:
+            # A new language copy of a tracked ad must not become a second job.
+            copy = next(filter(None, (get_job(conn, key) for key, _ in ad.get("_aliases", ()))), None)
+            if copy and not get_job(conn, ad["job_id"]):
+                add_job_posting(conn, copy["id"], source, ad["job_id"], ad["url"])
+        added, refreshed = refresh_regional_jobs(conn, ads, checks, region="ch")
+        for ad in ads:
+            target = get_job(conn, ad["job_id"])
+            for external, url in ad.get("_aliases", ()) if target else ():
+                add_job_posting(conn, target["id"], source, external, url)
+        states = {item["outcome"] for item in reports}
+        outcome = "complete" if states == {"complete"} else "failed" if states == {"failed"} else "partial"
+        suffix = ":" + ",".join(sorted(set(employer_keys))) if employer_keys else ""
+        log_scrape_run(conn, source + suffix, "employer career sites", len(reports), len(ads), added)
+        record_de_source(conn, source + suffix, outcome, len(ads))
+    print(f"[Switzerland] {len(ads)} PhD ads, {added} new ingested, {refreshed} existing checked.", file=sys.stderr)
+    for failure in failures:
+        print(f"[Switzerland] {failure}", file=sys.stderr)
+    return not failures
+
+
 def _supervisor_label(sup):
     return sup["name"] + (f" ({sup['institution']})" if sup.get("institution") else "")
 
@@ -2091,7 +2150,7 @@ def command_summary():
         print(f"Last Scrape ({lr['source']}): {lr['ran_at'][:19]} "
               f"({lr['total_found']} found, {lr['new_jobs_added']} new)")
     for r in de_sources:
-        region_name = "Netherlands" if r["source"].split(":", 1)[0] in REGION_SOURCES["nl"] else "Germany"
+        region_name = REGION_NAMES[source_region(r["source"])]
         print(f"{region_name} last attempt ({r['source']}): {r['checked_at']} | {r['outcome']}")
     print(f"{'-'*55}")
     for row in counts:
@@ -2137,8 +2196,7 @@ def command_list(status=None, urgent=False, supervisors=False, search=None, full
         command_supervisors(search=search)
         return
     norm_status = validate_status(status)
-    zone = netherlands.TIMEZONE if region == "nl" else germany.ZoneInfo("Europe/Berlin")
-    today = datetime.datetime.now(zone).date().isoformat()
+    today = datetime.datetime.now(region_zone(region)).date().isoformat()
     export = {"schema_version": 1, "region": region, "as_of_date": today, "jobs": []}
     if json_output and not Path(DB_PATH).exists():
         print(json.dumps(export, ensure_ascii=False))
@@ -2177,7 +2235,7 @@ def command_list(status=None, urgent=False, supervisors=False, search=None, full
         order = "ORDER BY deadline IS NULL, deadline ASC, rowid" if urgent else "ORDER BY rowid"
         rows = conn.execute(f"SELECT * FROM jobs {where} {order}", params).fetchall()
         listings = {}
-        if region == "de" and conn.execute(
+        if region in ("de", "ch") and conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='de_listing_info'"
         ).fetchone():
             for item in conn.execute(
@@ -2222,6 +2280,8 @@ def command_list(status=None, urgent=False, supervisors=False, search=None, full
                     job["overview"] = german_universities.overview(job, listings.get(row["id"]))
                 elif region == "nl":
                     job["overview"] = dutch_employers.overview(job, job["postings"], listings.get(row["id"]))
+                elif region == "ch":
+                    job["overview"] = swiss_employers.overview(job, listings.get(row["id"], {}).get("posted"))
                 export["jobs"].append(job)
                 continue
             sups = get_job_supervisors(conn, row["id"])
@@ -2259,11 +2319,14 @@ def command_list(status=None, urgent=False, supervisors=False, search=None, full
                 print(f"  {info['summary']}")
             if info["listing_url"] and info["listing_url"] != url:
                 print(f"  AcademicTransfer: {info['listing_url']}")
-        if region == "de":
-            info = german_universities.overview(row, listings.get(row["id"]))
-            print("  Germany | " + " | ".join(
+        if region in ("de", "ch"):
+            if region == "de":
+                info = german_universities.overview(row, listings.get(row["id"]))
+            else:
+                info = swiss_employers.overview(row, listings.get(row["id"], {}).get("posted"))
+            print(f"  {REGION_NAMES[region]} | " + " | ".join(
                 f"{label}: {info[key] or 'Unknown'}" for label, key in (
-                    ("Field", "subjects"), ("Posted", "posted"), ("Start", "start"),
+                    ("Field", "subjects" if region == "de" else "topic"), ("Posted", "posted"), ("Start", "start"),
                     ("Term", "duration"), ("Industry signal", "industry_signal"))
             ))
             if info["summary"] and not full:
@@ -2306,8 +2369,7 @@ def command_show(job_id):
     print(f"STATUS: {j['status']}")
     print(f"SOURCE: {j['source']}")
     if any(row["source"] in EVIDENCE_SOURCES for row in postings):
-        zone = (netherlands.TIMEZONE if any(row["source"] in REGION_SOURCES["nl"] for row in postings)
-                else germany.ZoneInfo("Europe/Berlin"))
+        zone = region_zone(next(source_region(row["source"]) for row in postings if row["source"] in EVIDENCE_SOURCES))
         _print_de_refresh(refresh, j["url"],
                           datetime.datetime.now(zone).date().isoformat(), j["deadline"])
     if j["institution"]:
@@ -2360,8 +2422,8 @@ def main():
 
     scrape_cmd = subparsers.add_parser("scrape", help="Fetch live jobs and refresh the local database")
     scrape_cmd.add_argument(
-        "--region", type=parse_region, default="uk", metavar="{uk,de,nl}",
-        help="Select UK (default), German, or Dutch listings",
+        "--region", type=parse_region, default="uk", metavar="{uk,de,nl,ch}",
+        help="Select UK (default), German, Dutch, or Swiss listings",
     )
 
     scrape_cmd.add_argument(
@@ -2377,6 +2439,11 @@ def main():
         "--nl-employer", action="append", default=[], metavar="KEY",
         choices=tuple(config["key"] for config in dutch_employers.EMPLOYERS),
         help="Read one Dutch employer with --region nl --nl-source employers; repeat for more",
+    )
+    scrape_cmd.add_argument(
+        "--ch-employer", action="append", default=[], metavar="KEY",
+        choices=tuple(config["key"] for config in swiss_employers.EMPLOYERS),
+        help="Read one Swiss employer with --region ch; repeat for more",
     )
     scrape_cmd.add_argument("--max-pages", type=int, default=0,
                             help="Cap German university aggregate or AcademicTransfer API pages (0 means uncapped)")
@@ -2434,14 +2501,14 @@ def main():
     list_cmd.add_argument("--status", help="Status to filter by (e.g. pending, shortlisted, applied)")
     list_cmd.add_argument("--urgent", action="store_true", help="Sort active jobs by nearest application deadline")
     list_cmd.add_argument("--supervisors", action="store_true", help="List supervisor profiles instead of jobs")
-    list_cmd.add_argument("--search", help="Filter supervisors, or German or Dutch jobs by title, employer, location and description")
-    list_cmd.add_argument("--include-expired", action="store_true", help="Include known-closed/expired German or Dutch postings")
+    list_cmd.add_argument("--search", help="Filter supervisors, or German, Dutch or Swiss jobs by title, employer, location and description")
+    list_cmd.add_argument("--include-expired", action="store_true", help="Include known-closed/expired German, Dutch or Swiss postings")
     list_cmd.add_argument("--verified-only", action="store_true",
-                          help="Show German or Dutch ads verified at the source with an unexpired stated deadline")
+                          help="Show German, Dutch or Swiss ads verified at the source with an unexpired stated deadline")
     list_cmd.add_argument("--full", action="store_true", help="Include full project description and complete metadata for each listed job")
     list_cmd.add_argument("--json", action="store_true", help="Export listing data and source evidence as versioned JSON")
     list_cmd.add_argument(
-        "--region", type=parse_region, metavar="{uk,de,nl}",
+        "--region", type=parse_region, metavar="{uk,de,nl,ch}",
         help="Show jobs imported from the selected region's configured sources",
     )
 
@@ -2460,6 +2527,8 @@ def main():
             parser.error("--de-board requires --region de --de-source universities without other filters")
         if args.nl_employer and (args.region != "nl" or args.nl_source != "employers"):
             parser.error("--nl-employer requires --region nl --nl-source employers")
+        if args.ch_employer and args.region != "ch":
+            parser.error("--ch-employer requires --region ch")
         if args.region == "de":
             with de_refresh_guard():
                 if args.de_board:
@@ -2483,6 +2552,10 @@ def main():
             with de_refresh_guard("Netherlands"):
                 scope = {"employer_keys": args.nl_employer} if args.nl_employer else {}
                 if not command_scrape_netherlands(args.max_pages, args.verify_details, args.nl_source, **scope):
+                    sys.exit(1)
+        elif args.region == "ch":
+            with de_refresh_guard("Switzerland"):
+                if not command_scrape_switzerland(args.ch_employer):
                     sys.exit(1)
         else:
             command_scrape()
@@ -2534,7 +2607,7 @@ def main():
         if args.json and (args.supervisors or not args.region):
             parser.error("--json requires --region and exports jobs only")
         if args.verified_only and args.region not in EVIDENCE_REGIONS:
-            parser.error("--verified-only requires --region de or --region nl")
+            parser.error("--verified-only requires --region de, nl or ch")
         command_list(
             args.status, args.urgent, supervisors=args.supervisors,
             search=args.search, full=args.full, region=args.region, include_expired=args.include_expired,

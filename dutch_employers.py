@@ -27,6 +27,10 @@ MAX_AD_FAILURES = 3
 # complete schema.org JobPosting. "phd" marks cards the employer itself categorizes as PhD, and
 # "date" is the card's closing-date element and "days_left" the ad's countdown to its
 # closing date. "text_date" prefers the date shown on the page.
+# Other countries reuse this reader. "prefix", "source", "is_doctoral", "text_deadline", "read_ad",
+# "possible", "states_track" and "scan" replace the Dutch defaults. "ad_host" names a separate host
+# for the ads. "phd_text", "posted" and "place" are patterns for the text of a card: the employer's
+# PhD category, the posting date and the city.
 EMPLOYERS = (
     {"key": "rijk", "name": "Rijksoverheid", "kind": "sitemap",
      "url": "https://www.werkenvoornederland.nl/sitemap-vacatures.xml",
@@ -198,7 +202,8 @@ def plain_text(markup):
 
 
 def posting(config, identifier, url, title, **fields):
-    return {"job_id": f"nl_{config['key']}_{identifier}", "source": SOURCE, "url": url,
+    return {"job_id": f"{config.get('prefix', 'nl')}_{config['key']}_{identifier}",
+            "source": config.get("source", SOURCE), "url": url,
             "title": " ".join(title.split()), "institution": config["name"], "location": "", **fields}
 
 
@@ -240,12 +245,15 @@ def feed_postings(read, config):
         title = (item.findtext("title") or "").removesuffix(f"({location})").strip()
         if urlsplit(url).hostname != host or not identifier.isdigit():
             raise ValueError("invalid job feed item")
-        if is_doctoral(title):
+        if config.get("is_doctoral", is_doctoral)(title):
             # The feed double-escapes its markup. Its expiration_date is always 30 days ahead: a
             # channel expiry, not an application deadline.
             description = plain_text(html.unescape(item.findtext("description") or ""))
+            if normalized(description) == normalized(title):
+                description = ""
             result.append(posting(config, identifier, url, title, location=location.split(",")[0],
-                                  description=description, deadline=text_deadline(" ".join(description.split()))))
+                                  description=description, deadline=config.get("text_deadline", text_deadline)(
+                                      " ".join(description.split()))))
     failures = []
     if result and config.get("dates"):
         try:
@@ -258,7 +266,7 @@ def feed_postings(read, config):
 
 
 def list_links(read, config):
-    """Vacancy links as {identifier: (url, listed title, categorized as PhD, closing date)} and how many are missing.
+    """Vacancy links as {identifier: (url, listed title, categorized as PhD, closing date, card facts)} and how many are missing.
 
     Some boards reorder ads between page requests, so an ad repeats on one page while another is
     never shown. The number of rows then exceeds the number of ads: read the pages once more.
@@ -291,7 +299,7 @@ def embedded_vacancies(payload, config):
 
 
 def read_pages(read, config):
-    host = urlsplit(config["url"]).hostname
+    host = config.get("ad_host") or urlsplit(config["url"]).hostname
     pattern = re.compile(config["id"])
     links, rows, previous = {}, 0, None
     reached_limit = False
@@ -337,13 +345,20 @@ def read_pages(read, config):
                     title = label.get_text(" ", strip=True)
             tagged = config.get("doctoral_view", False) or bool(
                 card and config.get("phd") and re.search(config["phd"], str(card).split(">", 1)[0]))
+            if card and config.get("phd_text"):
+                tagged = tagged or bool(re.search(config["phd_text"], card.get_text(" ", strip=True)))
             cell = card.select_one(config["date"]) if card and config.get("date") else None
             closing = text_deadline("closing date " + cell.get_text(" ", strip=True)) if cell else None
+            facts, label = {}, " ".join(card.get_text(" ", strip=True).split()) if card else ""
+            if day := config.get("posted") and re.search(config["posted"], label):
+                facts["_posted"] = "-".join(reversed(day.groups()))
+            if place := config.get("place") and re.search(config["place"], label):
+                facts["location"] = place[1]
             query = f"?{target.query}" if target.query else ""
             old = found.get(match[1])
             # Prefer the English copy when a sitemap lists one vacancy in two languages.
             if not old or (config["kind"] == "sitemap" and "/en/" in target.path):
-                found[match[1]] = (f"https://{host}{target.path}{query}", title, tagged, closing)
+                found[match[1]] = (f"https://{host}{target.path}{query}", title, tagged, closing, facts)
         if config.get("count"):
             expected = next(filter(None, (re.fullmatch(config["count"], h.get_text(" ", strip=True))
                                          for h in soup.select("h2"))), None)
@@ -422,23 +437,25 @@ def read_ad(payload, config, url, listed_title="", today=None):
 
 
 def list_postings(read, config, known=(), today=None):
+    is_phd, find_ad = config.get("is_doctoral", is_doctoral), config.get("read_ad", read_ad)
+    research_post = config.get("possible", RESEARCH_POST)
     links, missing = list_links(read, config)
     result, failures, stale, consecutive = [], [], 0, 0
     if missing is None:
         failures.append(f"{config['key']}: the listing page limit was reached; coverage is incomplete")
     elif missing:
         failures.append(f"{config['key']}: the list changed order between pages; {missing} ads were not shown")
-    for identifier, (url, listed_title, tagged, closing) in links.items():
+    for identifier, (url, listed_title, tagged, closing, facts) in links.items():
         path = unquote(urlsplit(url).path).rstrip("/")
         slug = re.sub(r"[-_/]+", " ", path)
-        doctoral = tagged or is_doctoral(listed_title) or is_doctoral(slug)
+        doctoral = tagged or is_phd(listed_title) or is_phd(slug)
         # AcademicTransfer also categorizes ads as PhD whose title does not say so.
         hinted = not doctoral and bool({normalized(listed_title), normalized(path.rsplit("/", 1)[-1])} & set(known))
-        possible = not doctoral and bool(RESEARCH_POST.search(listed_title) or RESEARCH_POST.search(slug))
+        possible = not doctoral and bool(research_post.search(listed_title) or research_post.search(slug))
         if not (doctoral or hinted or possible):
             continue
         try:
-            ad = read_ad(read(url), config, url, listed_title, today)
+            ad = find_ad(read(url), config, url, listed_title, today)
             consecutive = 0
         except HTTPError as err:
             if err.code in (404, 410):
@@ -455,11 +472,12 @@ def list_postings(read, config, known=(), today=None):
         if consecutive >= MAX_AD_FAILURES:
             failures.append(f"{config['key']}: stopped after repeated errors")
             break
-        if ad and possible and states_phd_track(ad["description"]):
+        if ad and possible and config.get("states_track", states_phd_track)(ad["description"]):
             tagged, hinted = True, False
         if (ad and not netherlands.is_non_phd_doctorate(ad["title"])
-                and (hinted or tagged or is_doctoral(ad["title"]) or is_doctoral(slug))):
+                and (hinted or tagged or is_phd(ad["title"]) or is_phd(slug))):
             ad["deadline"] = ad["deadline"] or closing
+            ad.update(facts)
             employer = {**config, "name": ad.pop("_organisation_name", config["name"])}
             result.append(posting(employer, identifier.replace("/", "-"), url, **ad, _hinted=hinted))
     return result, len(links), failures, stale
@@ -483,7 +501,7 @@ def recruitee_postings(read, config):
 def recheck(read, config, ad, today):
     """Check a tracked ad that its employer no longer lists; absence alone never closes it."""
     try:
-        found = read_ad(read(ad["url"]), config, ad["url"], ad["title"], today)
+        found = config.get("read_ad", read_ad)(read(ad["url"]), config, ad["url"], ad["title"], today)
     except HTTPError as err:
         return {"url": ad["url"], "result": {410: "removed", 404: "link_unavailable"}.get(err.code, "check_failed")}
     except (OSError, ValueError):
@@ -510,7 +528,9 @@ def scan_employer(config, reader=None, known=(), tracked=(), today=None):
     today = today or dt.datetime.now(netherlands.TIMEZONE).date().isoformat()
     failures, stale = [], 0
     try:
-        if config["kind"] == "feed":
+        if config.get("scan"):
+            jobs, listed, failures = config["scan"](read, config, today)
+        elif config["kind"] == "feed":
             jobs, listed, failures = feed_postings(read, config)
         elif config["kind"] == "recruitee":
             jobs, listed = recruitee_postings(read, config)
@@ -521,7 +541,7 @@ def scan_employer(config, reader=None, known=(), tracked=(), today=None):
                         "failures": [f"{config['key']}: {err}"]}
     current = {job["job_id"] for job in jobs}
     checks = {ad["job_id"]: recheck(read, config, ad, today) for ad in tracked
-              if ad["job_id"].startswith(f"nl_{config['key']}_") and ad["job_id"] not in current}
+              if ad["job_id"].startswith(f"{config.get('prefix', 'nl')}_{config['key']}_") and ad["job_id"] not in current}
     return jobs, checks, {"key": config["key"], "outcome": "partial" if failures else "complete", "listed": listed,
                   "phd": len(jobs), "stale": stale, "failures": failures}
 
