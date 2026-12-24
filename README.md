@@ -483,8 +483,8 @@ These countries use the same command, options and evidence rules as the Swiss sy
 
 ### More Western European countries
 
-Denmark, Finland, Luxembourg, Belgium, France, Ireland and Spain use the same command, options
-and evidence rules as the Swiss sync.
+Denmark, Finland, Luxembourg, Belgium, France, Ireland, Spain and Italy use the same command,
+options and evidence rules as the Swiss sync.
 
 ```bash
 ./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region dk
@@ -513,6 +513,10 @@ and evidence rules as the Swiss sync.
 - **Spain** (`es`, [audit](es-institution-coverage.tsv) after the
   [CRUE list](https://www.crue.org/universidades/)). CSIC, two universities and twelve research
   centres are read. The calls of most universities are missing.
+- **Italy** (`it`, [audit](it-institution-coverage.tsv) after the
+  [ministry's open data](https://dati-ustat.mur.gov.it/dataset/metadati)). The ministry's register of
+  doctoral calls serves all universities. A call can stand for one topic or for a whole
+  programme with many places.
 
 ### Personal matching and digest
 
