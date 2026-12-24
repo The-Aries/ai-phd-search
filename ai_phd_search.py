@@ -1632,7 +1632,7 @@ def ambiguity(key):
     return f"{key}: could match several AcademicTransfer ads; not imported"
 
 
-def command_scrape_netherlands(max_pages=0, verify_details=8, source="all"):
+def command_scrape_netherlands(max_pages=0, verify_details=8, source="all", *, employer_keys=()):
     today = datetime.datetime.now(netherlands.TIMEZONE).date().isoformat()
     marks = ",".join("?" for _ in DE_CLOSED)
     with db_session() as conn:
@@ -1666,7 +1666,9 @@ def command_scrape_netherlands(max_pages=0, verify_details=8, source="all"):
     if source in ("all", "employers"):
         titles = {german_universities.normalized(ad["title"]) for ad in listed.values()}
         tracked = [ad for ad in stored_employer.values() if ad["job_url"] == ad["url"] and not ad["closed"]]
-        found, checks, reports = dutch_employers.discover(known=titles, tracked=tracked, today=today)
+        selected = tuple(config for config in dutch_employers.EMPLOYERS if config["key"] in employer_keys)
+        scope = {"employers": selected} if employer_keys else {}
+        found, checks, reports = dutch_employers.discover(known=titles, tracked=tracked, today=today, **scope)
         postings = dutch_employers.merge_copies(found)
         by_job = {}
         for key, ad in stored.items():
@@ -1750,8 +1752,13 @@ def command_scrape_netherlands(max_pages=0, verify_details=8, source="all"):
                 conn.execute("UPDATE job_postings SET url = ?, scraped_at = ? WHERE source = ? AND external_id = ?",
                              (url, now_iso(), dutch_employers.SOURCE, external))
         for name, address, pages, count, outcome in runs:
-            log_scrape_run(conn, name, address, pages, count, added[name])
-            record_de_source(conn, name, outcome, count)
+            source_name = name
+            if employer_keys and name == dutch_employers.SOURCE:
+                keys = ",".join(sorted(set(employer_keys)))
+                source_name += f":{keys}"
+                address += f" ({keys})"
+            log_scrape_run(conn, source_name, address, pages, count, added[name])
+            record_de_source(conn, source_name, outcome, count)
     print(f"[Netherlands] {sum(added.values())} new ingested, {refreshed} existing checked, {len(pairs)} employer links matched, "
           f"{len(new_ads)} employer-only ads.", file=sys.stderr)
     for failure in failures:
@@ -2035,7 +2042,7 @@ def command_summary():
         print(f"Last Scrape ({lr['source']}): {lr['ran_at'][:19]} "
               f"({lr['total_found']} found, {lr['new_jobs_added']} new)")
     for r in de_sources:
-        region_name = "Netherlands" if r["source"] in REGION_SOURCES["nl"] else "Germany"
+        region_name = "Netherlands" if r["source"].split(":", 1)[0] in REGION_SOURCES["nl"] else "Germany"
         print(f"{region_name} last attempt ({r['source']}): {r['checked_at']} | {r['outcome']}")
     print(f"{'-'*55}")
     for row in counts:
@@ -2252,6 +2259,11 @@ def main():
         "--nl-source", choices=("all", "academictransfer", "employers"), default="all",
         help="Dutch sources to refresh; only used with --region nl",
     )
+    scrape_cmd.add_argument(
+        "--nl-employer", action="append", default=[], metavar="KEY",
+        choices=tuple(config["key"] for config in dutch_employers.EMPLOYERS),
+        help="Read one Dutch employer with --region nl --nl-source employers; repeat for more",
+    )
     scrape_cmd.add_argument("--max-pages", type=int, default=0,
                             help="Cap German university aggregate or AcademicTransfer API pages (0 means uncapped)")
     scrape_cmd.add_argument("--verify-details", type=int, default=8,
@@ -2329,6 +2341,8 @@ def main():
     if args.command == "scrape":
         if min(args.max_pages, args.verify_details, args.verify_official) < 0:
             parser.error("--max-pages, --verify-details and --verify-official must be nonnegative")
+        if args.nl_employer and (args.region != "nl" or args.nl_source != "employers"):
+            parser.error("--nl-employer requires --region nl --nl-source employers")
         if args.region == "de":
             with de_refresh_guard():
                 ok = True
@@ -2346,7 +2360,8 @@ def main():
                     sys.exit(1)
         elif args.region == "nl":
             with de_refresh_guard("Netherlands"):
-                if not command_scrape_netherlands(args.max_pages, args.verify_details, args.nl_source):
+                scope = {"employer_keys": args.nl_employer} if args.nl_employer else {}
+                if not command_scrape_netherlands(args.max_pages, args.verify_details, args.nl_source, **scope):
                     sys.exit(1)
         else:
             command_scrape()

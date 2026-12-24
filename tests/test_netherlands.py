@@ -624,6 +624,22 @@ class RefreshTests(unittest.TestCase):
         run.assert_called_once_with(2, 8, "employers")
         self.assertEqual(stopped.exception.code, 1)
 
+    def test_targeted_cli_reads_selected_employer_and_logs_separately(self):
+        arguments = ["ai_phd_search.py", "scrape", "--region", "nl", "--nl-source", "employers",
+                     "--nl-employer", "nioz"]
+        config = next(item for item in employers.EMPLOYERS if item["key"] == "nioz")
+        report = {"key": "nioz", "outcome": "complete", "listed": 3, "phd": 0, "stale": 0, "failures": []}
+        with patch("sys.argv", arguments), patch.object(employers, "discover", return_value=([], {}, [report])) as discover:
+            with patch.object(nl, "list_vacancies") as listing, redirect_stderr(io.StringIO()):
+                app.main()
+            listing.assert_not_called()
+        self.assertEqual(discover.call_args.kwargs["employers"], (config,))
+        summary = io.StringIO()
+        with redirect_stdout(summary):
+            app.command_summary()
+        self.assertIn("Netherlands last attempt (dutch_employer:nioz)", summary.getvalue())
+        self.assertNotIn("last attempt (dutch_employer):", summary.getvalue())
+
     def test_source_selection(self):
         self.postings = [self.employer_ad(2, "PhD in Optics")]
         self.assertTrue(self.refresh(source="academictransfer"))

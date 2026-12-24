@@ -274,6 +274,7 @@ public HTTP and needs no model, browser or account.
 ```bash
 ./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region nl
 ./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region nl --nl-source employers
+./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region nl --nl-source employers --nl-employer nioz --nl-employer zuyd
 ./.venv/bin/python ai_phd_search.py --data-dir /path/to/data list --region nl --full
 ./.venv/bin/python ai_phd_search.py --data-dir /path/to/data list --region nl --verified-only --json
 ```
@@ -317,6 +318,10 @@ status when any source or ad check failed. Use `summary` for the latest outcomes
 The JSON output is intended for local use. Check the publishers' terms before
 redistributing any vacancy text.
 
+Use `--nl-employer KEY` with `--nl-source employers` to validate selected
+boards without fetching AcademicTransfer or the other employer sources.
+A targeted run has its own source outcome in `summary`.
+
 **Coverage.** The [institution audit](nl-institution-coverage.tsv) records the
 Dutch DUO/RIO snapshot and the outcome for each institution. The December 2026
 [DUO address file](https://duo.nl/open_onderwijsdata/hoger-onderwijs/adressen/hogescholen-en-universiteiten.jsp)
@@ -333,9 +338,9 @@ where the register lists affiliated or related providers. Published programme
 recognition establishes institution scope, while the actual job advertisement
 determines whether it belongs in the search.
 
-The adapters check 14 of 19 government-funded research universities, one of
+The adapters check 14 of 19 government-funded research universities, two of
 36 applied-sciences institutions, two of 64 other recognised institutions,
-all seven university medical centers and nine of twelve research institutes
+all seven university medical centers and ten of twelve research institutes
 in the audit. An automated row means a source was configured. Its actual
 availability and vacancy count are reported on each run. A manual or unresolved
 row cannot establish that the institution has no open PhD position. The
