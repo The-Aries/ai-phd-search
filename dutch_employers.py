@@ -524,8 +524,8 @@ def scan_employer(config, reader=None, known=(), tracked=(), today=None):
 
     reader = reader or PublicReader(min_interval=2)
 
-    def read(url):
-        return reader(url, urlsplit(url).hostname, exact_path=True)
+    def read(url, **options):
+        return reader(url, urlsplit(url).hostname, exact_path=True, **options)
 
     today = today or dt.datetime.now(netherlands.TIMEZONE).date().isoformat()
     failures, stale = [], 0

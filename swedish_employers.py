@@ -176,7 +176,7 @@ def read_portal(payload, config, url, listed_title="", today=None):
             "deadline": (row.get("application_deadline") or "")[:10] or None}
 
 
-def _varbi(key, name, city, *names):
+def varbi(key, name, city, *names):
     return {"key": key, "name": name, "city": city, "names": names, "url": f"https://{key}.varbi.com/en/",
             "scan": varbi_ads, "body": ".job-desc", "id": r"/\w+/what:job/jobID:(\d+)/?"}
 
@@ -189,21 +189,21 @@ def _reachmee(key, name, city, customer, site, *names, host=103, more=()):
 
 
 EMPLOYERS = configured("se", SOURCE, (
-    _varbi("kth", "KTH Royal Institute of Technology", "Stockholm", "Kungliga Tekniska Högskolan"),
-    _varbi("lu", "Lund University", "Lund", "Lunds Universitet"),
-    _varbi("uu", "Uppsala University", "Uppsala", "Uppsala Universitet"),
-    _varbi("su", "Stockholm University", "Stockholm", "Stockholms Universitet"),
-    _varbi("umu", "Umeå University", "Umeå", "Umeå Universitet"),
-    _varbi("ki", "Karolinska Institutet", "Stockholm", "Karolinska Institutet"),
-    _varbi("kau", "Karlstad University", "Karlstad", "Karlstads Universitet"),
-    _varbi("miun", "Mid Sweden University", "Sundsvall", "Mittuniversitetet"),
-    _varbi("hogskolanigavle", "University of Gävle", "Gävle", "Högskolan i Gävle"),
-    _varbi("hh", "Halmstad University", "Halmstad", "Högskolan i Halmstad"),
-    _varbi("hhs", "Stockholm School of Economics", "Stockholm", "Handelshögskolan i Stockholm"),
-    _varbi("ju", "Jönköping University", "Jönköping", "Stiftelsen Högskolan i Jönköping"),
-    _varbi("hkr", "Kristianstad University", "Kristianstad", "Högskolan Kristianstad"),
-    _varbi("hv", "University West", "Trollhättan", "Högskolan Väst"),
-    _varbi("fhs", "Swedish Defence University", "Stockholm", "Försvarshögskolan"),
+    varbi("kth", "KTH Royal Institute of Technology", "Stockholm", "Kungliga Tekniska Högskolan"),
+    varbi("lu", "Lund University", "Lund", "Lunds Universitet"),
+    varbi("uu", "Uppsala University", "Uppsala", "Uppsala Universitet"),
+    varbi("su", "Stockholm University", "Stockholm", "Stockholms Universitet"),
+    varbi("umu", "Umeå University", "Umeå", "Umeå Universitet"),
+    varbi("ki", "Karolinska Institutet", "Stockholm", "Karolinska Institutet"),
+    varbi("kau", "Karlstad University", "Karlstad", "Karlstads Universitet"),
+    varbi("miun", "Mid Sweden University", "Sundsvall", "Mittuniversitetet"),
+    varbi("hogskolanigavle", "University of Gävle", "Gävle", "Högskolan i Gävle"),
+    varbi("hh", "Halmstad University", "Halmstad", "Högskolan i Halmstad"),
+    varbi("hhs", "Stockholm School of Economics", "Stockholm", "Handelshögskolan i Stockholm"),
+    varbi("ju", "Jönköping University", "Jönköping", "Stiftelsen Högskolan i Jönköping"),
+    varbi("hkr", "Kristianstad University", "Kristianstad", "Högskolan Kristianstad"),
+    varbi("hv", "University West", "Trollhättan", "Högskolan Väst"),
+    varbi("fhs", "Swedish Defence University", "Stockholm", "Försvarshögskolan"),
     _reachmee("chalmers", "Chalmers University of Technology", "Gothenburg", "I003/304",
               (5, "a72aeedd63ec10de71e46f8d91d0d57c"), "Chalmers Tekniska Högskola AB", "Chalmers Tekniska Högskola"),
     _reachmee("liu", "Linköping University", "Linköping", "I011/853", (7, "d7a66c13be778ef950c393a904293789"),

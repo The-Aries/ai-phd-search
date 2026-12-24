@@ -26,10 +26,10 @@ _POSTDOC = re.compile(r"\bpost[-\s]?(?:doc|doktor|dott)[\w·:*()-]*", re.I)
 _LOCAL = re.compile(
     r"\b(?:\w*doktorand|doktorier|doktorats?(?:stelle|assist)?|promotionsstelle|dissertation|pr(?:ae?|ä|e)[- ]?doc|predoctoral"
     r"|doctorant|doctorat|dottorand|dottorato|assistant[\w·.()-]*\s+dipl[oô]m"
-    r"|\w*stipendiat(?!\w*post)|doktorgrad|forskarstuderande|doktors(?:nem|verkefn|n[aá]m)|doav[vt]+[ie]r?gr[aá]da)", re.I)
+    r"|\w*stipendiat(?!\w*post)|doktorgrad|forskarstuderande|väitöskirjatutkij\w*|tohtorikoulutettav\w*|doctoraat(?:s[bo]\w+)?|doctorand(?:us|a|o|i|e)?|doctorado|doutora(?:mento|nd[oa]|l)|(?<!master )(?<!mémoire )th[eè]se(?! de master)|doktors(?:nem|verkefn|n[aá]m)|doav[vt]+[ie]r?gr[aá]da)", re.I)
 _SUPPORT = re.compile(
-    r"\bph\.?d[\s-]+(?:office\w*|coordinator|program\w* (?:officer|manager|coordinator)|advis\w+|council|support)\b"
-    r"|\bprofess(?:or|eur)|\b(?:mit|med|with) (?:doktorat|doktorgrad|ph\.?d)|\bdoktorand(?:ombud|handled)|\bph\.?d[\s-]+ombud|\bp[oô]le doctorant|\b(?:koordinat|leiter|leitung|manager)\w*\b.*\b(?:doktorat|doctoral (?:school|program))", re.I)
+    r"\bph\.?d[\s-]+(?:office\w*|coordinator|program\w* (?:officer|manager|coordinator|operations|assistant)|advis\w+|council|support)\b"
+    r"|\bprofess(?:or|eur)|\b(?:mit|med|with) (?:doktorat|doktorgrad|ph\.?d)|\bph\.?d[- ]holder|\bdoktorand(?:ombud|handled)|\bph\.?d[\s-]+ombud|\bp[oô]le doctorant|\b(?:koordinat|leiter|leitung|manager)\w*\b.*\b(?:doktorat|doctoral (?:school|program))", re.I)
 # Assistant posts are often PhD positions, but only the text says so.
 POSSIBLE = re.compile(r"\bresearch and teaching associate|\bassisten[tz](?!\w*[aä]rzt)|\bassistant|\bwissenschaftliche\W?r? mitarbeit|\bcollaborat\w+[\w·-]* scientifique", re.I)
 _TRACK = re.compile(
@@ -45,7 +45,7 @@ _FINISHED = re.compile(
 
 
 def is_doctoral(title):
-    """Whether a title offers a PhD position in any of the languages Swiss employers use."""
+    """Whether a title offers a PhD position in any of the languages these employers use."""
     if netherlands.is_non_phd_doctorate(title) or _SUPPORT.search(title):
         return False
     rest = _POSTDOC.sub(" ", title)
@@ -61,30 +61,40 @@ def states_track(text):
 # ---------------------------------------------------------------- closing dates
 
 _MONTHS = {name: number for number, names in enumerate((
-    "january januar januari janúar janvier gennaio jan jänner", "february februar februari febrúar février fevrier febbraio feb",
-    "march märz mars marzo mar mrz", "april avril apríl aprile apr", "may mai maj maí maggio", "june juni júní juin giugno jun",
-    "july juli júlí juillet luglio jul", "august août augusti ágúst aout agosto aug", "september septembre settembre sept sep",
-    "october oktober október octobre ottobre oct okt", "november novembre nóvember nov", "december dezember desember décembre decembre dicembre dec dez",
+    "january januar januari janúar janvier gennaio jan jänner tammikuuta tammikuu enero janeiro",
+    "february februar februari febrúar février fevrier febbraio feb helmikuuta helmikuu febrero fevereiro",
+    "march märz mars marzo mar mrz maaliskuuta maaliskuu maart marts março marco",
+    "april avril apríl aprile apr huhtikuuta huhtikuu abril abr",
+    "may mai maj maí maggio toukokuuta toukokuu mayo maio mei",
+    "june juni júní juin giugno jun kesäkuuta kesäkuu junio junho",
+    "july juli júlí juillet luglio jul heinäkuuta heinäkuu julio julho",
+    "august août augusti ágúst aout agosto aug elokuuta elokuu augustus",
+    "september septembre settembre sept sep syyskuuta syyskuu septiembre setembro",
+    "october oktober október octobre ottobre oct okt lokakuuta lokakuu octubre outubro",
+    "november novembre nóvember nov marraskuuta marraskuu noviembre novembro",
+    "december dezember desember décembre decembre dicembre dec dez joulukuuta joulukuu diciembre dezembro",
 ), 1) for name in names.split()}
 _NAMES = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _DATE = re.compile(
-    rf"(?P<iso>20\d\d-\d\d-\d\d)|\b(?P<d>\d{{1,2}})(?:st|nd|rd|th|er)?[.\s]*(?:of\s+)?(?P<m>{_NAMES}|(?<=\.)\d{{1,2}})\b[.,]?\s*(?P<y>20\d\d)"
+    rf"(?P<iso>20\d\d-\d\d-\d\d)|\b(?P<slash>\d{{1,2}}/\d{{1,2}}/20\d\d)|\b(?P<d>\d{{1,2}})(?:st|nd|rd|th|er)?[.\s]*(?:(?:of|de)\s+)?(?P<m>{_NAMES}|(?<=\.)\d{{1,2}})\b[.,]?\s*(?:del?\s+)?(?P<y>20\d\d)"
     rf"|\b(?P<m2>{_NAMES})\.?\s+(?P<d2>\d{{1,2}})(?:st|nd|rd|th)?,?\s+(?P<y2>20\d\d)", re.I)
 # The words directly before the date and the wider sentence must both speak of applying.
 _UNTIL = re.compile(
-    r"(?:\bby|\buntil|\bbefore|\btill|\bthan|\bbis|\bzum|\bam|\bjusqu['’]au|\bavant le|\btard le|\bau|\bentro(?: il)?|\binnen|\bsenast(?: den)?|\btil og med"
-    r"|(?:\bdeadline|closing date|frist|schluss|\bd[ée]lai|\bscadenza|\bfrestur)[^.:;]{0,30}|\bis|\bon|\bdate|\bpostulation|\bcandidature|\bscadenza)"
-    r"(?:\s+(?:the|le|il|der|den|spätestens|and including))?\s*[:–-]?\s*(?:\w+day,?\s+|\w+tag,?\s+(?:den\s+)?|(?:lun|mar|mercre|jeu|vendre)di\s+)?$", re.I)
-_APPLY = re.compile(r"appl(?:y|ic)|submi|online|e-?mail|@|\bsend|deadline|closing|bewerb|candidat|postul|dossier|d[ée]lai|scadenza|unterlagen|einreich|søk|ansök|umsókn|\bsenden|\brichten|lebenslauf", re.I)
+    r"(?:\bby|\buntil|\bbefore|\btill|\bthan|\bbis|\bzum|\bam|\bjusqu['’]au|\bavant le|\btard le|\bau|\bentro(?: il)?|\binnen|\bsenast(?: den)?|\bsenest(?: den)?|\bviimeistään|\buiterlijk(?: op)?|\btot(?: en met)?|\bhasta(?: el)?|\bantes del?|\baté(?: ao?)?(?: dia)?|\bpäättyy|\btil og med"
+    r"|(?:\bdeadline|closing date|frist|schluss|\bd[ée]lai|\bscadenza|\bfrestur|\bfecha l[ií]mite|\bplazo|\bprazo|\bdate limite|\bhakuaika|\bscade)[^.:;]{0,30}|\bis|\bends?|\bon|\bdate|\bpostulation|\bcandidature|\bscadenza)"
+    r"(?:\s+(?:the|le|il|der|den|spätestens|and including))?\s*[:–-]?\s*(?:\w+day,?\s+|\w+tag,?\s+(?:den\s+)?|(?:lun|mar|mercre|jeu|vendre|same)di\s+|dimanche\s+)?$", re.I)
+_APPLY = re.compile(r"appl(?:y|ic)|submi|online|e-?mail|@|\bsend|deadline|closing|bewerb|candidat|postul|dossier|d[ée]lai|scadenza|unterlagen|einreich|søk|ansök|umsókn|\bsenden|\brichten|lebenslauf|ansøg|\bhaku|\bhake|sollicit|solicit|limite|límite|prazo|plazo|bando", re.I)
 # Words near the date that make it another date. EPFL also names the intake dates of its doctoral schools.
 _OTHER = re.compile(r"befrist|fixed.term|contract|start|begin|eintritt|antritt|entrée|interview|gespräch|review|"
-                    r"limited|employment|funded|next deadline", re.I)
-_CLOSING = re.compile(r"deadline|bewerbungs|closing|d[ée]lai|scadenza", re.I)
+                    r"limited|employment|funded|next deadline|publi(?:cation|shed|cación|cação)|posted|ouverture", re.I)
+_CLOSING = re.compile(r"deadline|bewerbungs|closing|d[ée]lai|scadenza|date limite|fecha l[ií]mite|prazo|plazo", re.I)
 
 
 def _iso(match):
     if match["iso"]:
         values = match["iso"].split("-")
+    elif match["slash"]:
+        values = match["slash"].split("/")[::-1]
     else:
         month = (match["m"] or match["m2"]).casefold()
         values = match["y"] or match["y2"], _MONTHS.get(month, month), match["d"] or match["d2"]
@@ -185,6 +195,7 @@ def discover(employers, reader=None, tracked=(), today=None):
 _TERM = re.compile(
     r"\b((?:(?:up to|max\.?|maximal|maximum) )?(?:\d(?:[.,]5)?|\d\d|one|two|three|four|five|drei|vier|trois|quatre|tre|fire|fyra|þriggja|fjögurra)(?:\s*[-–]\s*\d)?"
     r"[ -]?(?:years?|jahren?|ans|anni|år|ára|months|monate|mois|mesi))\b(?! (?:of )?(?:\w+ )?(?:experience|old|erfahrung))", re.I)
+_NOT_TERM = re.compile(r"\bafter\s*$|au moins\s*$|level of experience|secondment|\bstays?\b|more than|exceed|preceding|immediately before|until the msc", re.I)
 _TERM_CONTEXT = re.compile(r"fixed.term|temporary|contract|duration|befrist|position|funded|funding|dur[ée]e|doctora|dokt|ph\.?d|employment|anställning|stilling|styrkt|periode", re.I)
 
 
@@ -207,6 +218,13 @@ def _start_value(text):
     return value if known and re.match(r"\w{2}|\d", value) else None
 
 
+def _is_term(text, term, start):
+    """Whether a period is the length of the job and not of a stay abroad, a degree or the history of an institute."""
+    if re.match(r"(?:[7-9]|\d\d)\D*(?:year|jahr|ans?\b|år|ár)", term, re.I):
+        return False
+    return start < 0 or not (_NOT_TERM.search(text[max(0, start - 70):start]) or re.match(r"\W*(?:master|msc|of the full)", text[start + len(term):], re.I))
+
+
 def overview(job, posted=None, *, country):
     """Screening facts taken from the ad itself; anything not found stays empty."""
     info = german_universities.overview(job, {"posted": posted})
@@ -223,10 +241,12 @@ def overview(job, posted=None, *, country):
     # A date years before the deadline tells the history of the institute.
     if start and re.match(r"20\d\d-", start) and "deadline" in job.keys() and job["deadline"] and int(start[:4]) < int(job["deadline"][:4]) - 1:
         start = None
-    duration = info["duration"] or dutch_employers.employment_duration(text)
+    duration = next((term for term in (info["duration"], dutch_employers.employment_duration(text)) if term and _is_term(text, term, text.find(term))), None)
     if not duration:
-        duration = next((term[1] for term in _TERM.finditer(text)
-                         if _TERM_CONTEXT.search(text[max(0, term.start() - 70):term.end() + 25])), None)
+        duration = next((term[1] for term in _TERM.finditer(text) if _is_term(text, term[1], term.start())
+                         and _TERM_CONTEXT.search(text[max(0, term.start() - 70):term.end() + 25])), None)
+    if duration and re.search(r"initial (?:period|term|contract|duration) of(?: up to)?\s*$", text[:max(0, text.find(duration))][-40:], re.I):
+        duration = f"initial {duration}"
     topic = re.sub(r"^(?:\W*\b(?:fully|funded|open|two|three|several|\d+|ph\.?d|doctoral|doktorand\w*|doktorierend\w*|in|positions?|students?|"
                    r"candidates?|researchers?|stelle|on|the|field|of|for|at|für|im|am|a|and|or|assistant|research)\b[:.)*/]*)+\W*", "",
                    job["title"] or "", flags=re.I)

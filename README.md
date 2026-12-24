@@ -481,6 +481,19 @@ These countries use the same command, options and evidence rules as the Swiss sy
   and the portal adds every other employer. The English version of an ad is used when
   there is one. A full run takes several minutes.
 
+### More Western European countries
+
+Denmark uses the same command, options and evidence rules as the Swiss sync.
+
+```bash
+./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region dk
+```
+
+- **Denmark** (`dk`, [audit](dk-institution-coverage.tsv)). Seven universities and the Aarhus
+  School of Architecture are read on their own sites. The University of Copenhagen refers to the
+  national portal Jobnet, whose data need a login. Of Aarhus, the schools of natural sciences,
+  technical sciences and arts are read.
+
 ### Personal matching and digest
 
 With `user_profile.md` configured, the chat skills can also generate a personal

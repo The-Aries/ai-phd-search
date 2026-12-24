@@ -61,7 +61,7 @@ class PublicReader:
         self.blocked = set()
         self.min_interval = min_interval
 
-    def _read(self, url, headers=None):
+    def _read(self, url, headers=None, data=None):
         host = urlsplit(url).hostname
         if host in self.blocked:
             raise PermissionError(f"Requests deferred for {host} after a publisher error")
@@ -70,7 +70,7 @@ class PublicReader:
         time.sleep(max(0, wait - (time.monotonic() - self.last.get(host, 0))))
         self.last[host] = time.monotonic()
         try:
-            with self.opener.open(Request(url, headers={"User-Agent": UA, **(headers or {})}), timeout=12) as result:
+            with self.opener.open(Request(url, data, {"User-Agent": UA, **(headers or {})}), timeout=12) as result:
                 data = result.read(LIMIT + 1)
         except HTTPError as err:
             if err.code in (403, 429, 503):
@@ -82,14 +82,21 @@ class PublicReader:
             raise ValueError("Source exceeded response-size limit")
         return data
 
-    def __call__(self, url, host=None, *, headers=None, exact_path=False):
+    def __call__(self, url, host=None, *, headers=None, data=None, exact_path=False):
         url = safe_url(url, host)
         host = urlsplit(url).hostname
         if host not in self.robots:
             robots_url = f"https://{host}/robots.txt"
             rules = RobotFileParser(robots_url)
             try:
-                rules.parse(self._read(robots_url).decode("utf-8", "replace").splitlines())
+                try:
+                    text = self._read(robots_url)
+                except HTTPError as err:
+                    # RFC 9309 asks readers to follow a moved robots.txt.
+                    if err.code not in (301, 302, 307, 308) or not err.headers.get("Location"):
+                        raise
+                    text = self._read(safe_url(urljoin(robots_url, err.headers["Location"]), host))
+                rules.parse(text.decode("utf-8", "replace").splitlines())
             except HTTPError as err:
                 if err.code not in (404, 410):
                     raise
@@ -101,7 +108,7 @@ class PublicReader:
             if not self.robots[host].can_fetch(UA, url):
                 raise PermissionError(f"robots.txt excludes {url}")
             try:
-                return self._read(url, headers)
+                return self._read(url, headers, data)
             except HTTPError as err:
                 if err.code not in (301, 302, 303, 307, 308) or not err.headers.get("Location"):
                     raise

@@ -1,0 +1,11 @@
+group	institution	status	entry_url	reason
+university	Aarhus University	partial	https://phd.nat.au.dk/for-applicants/open-calls/	Read by the 'au' source. Calls of the graduate schools of natural sciences, technical sciences and arts; health and business calls are not read.
+university	Technical University of Denmark	automated	https://efzu.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/requisitions	Read by the 'dtu' source.
+university	University of Southern Denmark	automated	https://fa-eosd-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/requisitions	Read by the 'sdu' source.
+university	Aalborg University	automated	https://www.aaudxp-data.aau.dk/api/v1/vacancies	Read by the 'aau' source.
+university	Copenhagen Business School	automated	https://www.cbs.dk/en/about-cbs/job-and-career/vacant-positions	Read by the 'cbs' source.
+university	Roskilde University	automated	https://ruc.dk/en/working-roskilde-university	Read by the 'ruc' source.
+university	IT University of Copenhagen	automated	https://en.itu.dk/About-ITU/Vacancies	Read by the 'itu' source.
+university	University of Copenhagen	manual	https://employment.ku.dk/phd/	Its own list showed no PhD post and refers to the national portal Jobnet, whose data need a login (HTTP 401).
+school of architecture and arts	Aarhus School of Architecture	automated	https://aarch.varbi.com/en/	Read by the 'aarch' source.
+school of architecture and arts	Royal Danish Academy	manual	https://royaldanishacademy.com/en/vacancies	No list of PhD posts could be read automatically.
