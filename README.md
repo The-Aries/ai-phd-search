@@ -483,8 +483,8 @@ These countries use the same command, options and evidence rules as the Swiss sy
 
 ### More Western European countries
 
-Denmark, Finland and Luxembourg use the same command, options and evidence rules as the Swiss
-sync.
+Denmark, Finland, Luxembourg and Belgium use the same command, options and evidence rules as
+the Swiss sync.
 
 ```bash
 ./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region dk
@@ -500,6 +500,9 @@ sync.
   Helsinki post are joined.
 - **Luxembourg** (`lu`, [audit](lu-institution-coverage.tsv)). The university, LISER and LIH are
   read. The university seldom states a deadline, so those posts are shown without one.
+- **Belgium** (`be`, [audit](be-institution-coverage.tsv)). The five Flemish universities, UCLouvain,
+  ULB and two institutes are read. ULB's full texts are PDF files that refuse automated readers,
+  so only its short texts are stored. Liège and Mons are not covered.
 
 ### Personal matching and digest
 

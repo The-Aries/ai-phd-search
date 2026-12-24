@@ -1,0 +1,18 @@
+group	institution	status	entry_url	reason
+Flemish university	KU Leuven	automated	https://icts-p-fii-toep-component-filter2.cloud.icts.kuleuven.be/api/projects/Jobsite_phd/search	Read by the 'kuleuven' source.
+Flemish university	Ghent University	automated	https://www.ugent.be/en/work/scientific	Read by the 'ugent' source.
+Flemish university	University of Antwerp	automated	https://www.uantwerpen.be/en/jobs/vacancies/academic-staff/	Read by the 'uantwerpen' source.
+Flemish university	Hasselt University	automated	https://www.uhasselt.be/en/about-hasselt-university/working-at-hasselt-university/vacancies	Read by the 'uhasselt' source.
+Flemish university	Vrije Universiteit Brussel	automated	https://jobs.vub.be/googlefeed.xml	Read by the 'vub' source.
+French-speaking university	UCLouvain	automated	https://jobs.uclouvain.be/googlefeed.xml	Read by the 'ucl' source.
+French-speaking university	Université libre de Bruxelles	partial	https://www.ulb.be/fr/vacances-d-emplois-academiques-et-scientifiques/liste-complete-des-vacances-academiques-et-scientifiques	Read by the 'ulb' source. Only the short text: the full PDF files refuse automated readers (HTTP 403).
+French-speaking university	University of Liège	manual	https://www.uliege.be/	The page does not contain its list of posts.
+French-speaking university	University of Mons	manual	https://web.umons.ac.be/en/jobs/	The connection fails because of the certificate.
+French-speaking university	University of Namur	no_opening_seen	https://jobs.unamur.be/	The list showed no PhD post.
+research institute	VIB	automated	https://jobs.vib.be/jobs	Read by the 'vib' source.
+research institute	Institute of Tropical Medicine Antwerp	automated	https://www.itg.be/en/jobs-and-research-opportunities	Read by the 'itm' source.
+research institute	imec	manual	https://www.imec-int.com/en/work-at-imec/job-opportunities	The page does not contain links to its ads.
+research institute	VITO	manual	https://vito.be/en/jobs	No PhD list could be read automatically.
+research institute	SCK CEN	manual	https://www.sckcen.be/en/academy	PhD, bachelor and master topics share one list without a mark.
+research institute	Flanders Make	manual	https://www.flandersmake.be/en/jobs	robots.txt excludes the list.
+research institute	Von Karman Institute	manual	https://www.vki.ac.be/	No PhD list could be read automatically.
