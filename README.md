@@ -449,7 +449,7 @@ readers, so both need a browser. PhD positions at applied sciences and teacher e
 institutions generally run with a partner university that awards the degree.
 Research institutes and hospitals were added by hand and are not a complete list.
 
-### Norway and Austria
+### Norway, Austria and Iceland
 
 These countries use the same command, options and evidence rules as the Swiss sync.
 
@@ -472,6 +472,9 @@ These countries use the same command, options and evidence rules as the Swiss sy
   title. German and English copies of one Vienna post are joined by its job number. BOKU and
   Leoben publish PDF files: possible PhD posts among them are reported for a manual check.
   Several universities, among them Graz, TU Graz, Linz, Salzburg and Klagenfurt, need a browser.
+- **Iceland** (`is`, [audit](is-institution-coverage.tsv)). The state portal Starfatorg covers
+  the state universities, hospitals and institutes. Reykjavik University is read directly.
+  Few positions are open at any time.
 
 ### Personal matching and digest
 

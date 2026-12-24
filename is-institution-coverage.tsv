@@ -1,0 +1,9 @@
+group	institution	status	entry_url	reason
+university	University of Iceland	automated	https://island.is/starfatorg	Read by the 'starfatorg' source, with the English text of the university's own list.
+university	University of Akureyri	automated	https://island.is/starfatorg	State institution, read by the 'starfatorg' source.
+university	Agricultural University of Iceland	automated	https://island.is/starfatorg	State institution, read by the 'starfatorg' source.
+university	Hólar University	automated	https://island.is/starfatorg	State institution, read by the 'starfatorg' source.
+university	Reykjavik University	automated	https://jobs.50skills.com/ru	Read by the 'ru' source.
+university	Bifröst University	manual	https://www.bifrost.is/	Private. No readable vacancy list found.
+university	Iceland University of the Arts	manual	https://www.lhi.is/	Private. No readable vacancy list found.
+state employer	Landspitali and state research institutes	automated	https://island.is/starfatorg	Read by the 'starfatorg' source.
