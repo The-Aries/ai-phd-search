@@ -1,0 +1,16 @@
+group	institution	status	entry_url	reason
+university	Aalto University	automated	https://www.aalto.fi/en/open-positions	Read by the 'aalto' source.
+university	University of Helsinki	automated	https://jobs.helsinki.fi/googlefeed.xml	Read by the 'helsinki' source.
+university	University of Eastern Finland	automated	https://uef.varbi.com/en/	Read by the 'uef' source.
+university	University of Jyväskylä	automated	https://www.jyu.fi/en/about-us/work-with-us/current-vacancies-at-the-university-of-jyvaskyla	Read by the 'jyu' source.
+university	LUT University	automated	https://ats.talentadore.com/positions/ky3C8S2/json?v=4&language=en&tags=&notTags=&businessUnits=&notBusinessUnits=&display_description=job_ad&categories=tags_and_extras	Read by the 'lut' source.
+university	University of Oulu	automated	https://oulunyliopisto.varbi.com/en/	Read by the 'oulunyliopisto' source.
+university	Hanken School of Economics	automated	https://hanken.rekrytointi.com/paikat/index.php?o=A_LOJ&list=1&lang=en	Read by the 'hanken' source.
+university	Tampere University	automated	https://www.tuni.fi/en/tau/work-with-us/open-positions	Read by the 'tuni' source.
+university	University of Vaasa	automated	https://uva.rekrytointi.com/paikat/?o=A_LOJ&list=6&lang=en	Read by the 'uva' source.
+university	Åbo Akademi University	automated	https://abo.rekrytointi.com/paikat/index.php?o=A_LOJ&list=1&key=&lang=en	Read by the 'abo' source.
+university	University of Turku	manual	https://www.utu.fi/en/university/come-work-with-us/open-vacancies	The list redirects to a recruiting system that needs a browser.
+university	University of Lapland	manual	https://www.ulapland.fi/EN/About-us/Work-with-us	The site refuses automated readers (HTTP 403).
+university	University of the Arts Helsinki	manual	https://www.uniarts.fi/en/	The site refuses automated readers (HTTP 403).
+university	National Defence University	out of scope	https://maanpuolustuskorkeakoulu.fi/en/frontpage	Military university; no public list of PhD posts was found.
+research institute	VTT Technical Research Centre of Finland	automated	https://www.vttresearch.com/en/careers/come-and-build-future-vtt	Read by the 'vtt' source.
