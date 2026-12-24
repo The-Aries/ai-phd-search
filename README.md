@@ -483,8 +483,8 @@ These countries use the same command, options and evidence rules as the Swiss sy
 
 ### More Western European countries
 
-Denmark, Finland, Luxembourg, Belgium and France use the same command, options and evidence
-rules as the Swiss sync.
+Denmark, Finland, Luxembourg, Belgium, France and Ireland use the same command, options and
+evidence rules as the Swiss sync.
 
 ```bash
 ./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region dk
@@ -508,6 +508,8 @@ rules as the Swiss sync.
   other organisations are read directly. The national board of ABG adds universities; its copies of
   offers from these organisations and its theses abroad are left out. Most doctoral schools publish
   only on ADUM, which excludes automated readers, so many university theses are missing.
+- **Ireland** (`ie`, [audit](ie-institution-coverage.tsv)). jobs.ac.uk, Cork and Tyndall are read.
+  Few Irish universities keep a readable list of PhD posts.
 
 ### Personal matching and digest
 

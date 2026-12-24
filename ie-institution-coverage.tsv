@@ -1,0 +1,19 @@
+group	institution	status	entry_url	reason
+university	Trinity College Dublin	portal	https://www.tcd.ie/	Read through the 'jobsac' source as far as it advertises there; its own site has no list of PhD posts that can be read.
+university	University College Dublin	portal	https://www.ucd.ie/workatucd/jobs/	Read through the 'jobsac' source as far as it advertises there; its own site has no list of PhD posts that can be read.
+university	University of Galway	portal	https://www.universityofgalway.ie/	Read through the 'jobsac' source as far as it advertises there; its own site has no list of PhD posts that can be read.
+university	Dublin City University	portal	https://www.dcu.ie/	Read through the 'jobsac' source as far as it advertises there; its own site has no list of PhD posts that can be read.
+university	Maynooth University	portal	https://www.maynoothuniversity.ie/	Read through the 'jobsac' source as far as it advertises there; its own site has no list of PhD posts that can be read.
+university	University of Limerick	portal	https://www.ul.ie/	Read through the 'jobsac' source as far as it advertises there; its own site has no list of PhD posts that can be read.
+university	RCSI University of Medicine and Health Sciences	portal	https://www.rcsi.com/	Read through the 'jobsac' source as far as it advertises there; its own site has no list of PhD posts that can be read.
+university	University College Cork	automated	https://www.ucc.ie/en/hr/vacancies/research/	Read by the 'ucc' source.
+technological university	Technological University Dublin	portal	https://www.tudublin.ie/	Read through the 'jobsac' source as far as it advertises there; its own site has no list of PhD posts that can be read.
+technological university	Munster Technological University	portal	https://www.mtu.ie/	Read through the 'jobsac' source as far as it advertises there; its own site has no list of PhD posts that can be read.
+technological university	Atlantic Technological University	portal	https://www.atu.ie/	Read through the 'jobsac' source as far as it advertises there; its own site has no list of PhD posts that can be read.
+technological university	South East Technological University	portal	https://www.setu.ie/	Read through the 'jobsac' source as far as it advertises there; its own site has no list of PhD posts that can be read.
+technological university	Technological University of the Shannon	portal	https://tus.ie/	Read through the 'jobsac' source as far as it advertises there; its own site has no list of PhD posts that can be read.
+institute or college	Dundalk Institute of Technology	portal	https://www.dkit.ie/	Read through the 'jobsac' source as far as it advertises there; its own site has no list of PhD posts that can be read.
+institute or college	Dún Laoghaire Institute of Art, Design and Technology	portal	https://iadt.ie/	Read through the 'jobsac' source as far as it advertises there; its own site has no list of PhD posts that can be read.
+institute or college	National College of Art and Design	portal	https://www.ncad.ie/	Read through the 'jobsac' source as far as it advertises there; its own site has no list of PhD posts that can be read.
+research institute	Tyndall National Institute	automated	https://www.tyndall.ie/careers/	Read by the 'tyndall' source.
+national portal	universityvacancies.com	manual	https://www.universityvacancies.com/	robots.txt excludes AI crawlers of this kind, so the site is not read.
