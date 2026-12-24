@@ -543,7 +543,10 @@ programmes in **all fields**:
   rounds its numbers to multiples of three.
 - Programmes of a university with closing dates appear twice: once under the official field name
   and once under the university's own name.
-- "Closing date not recorded" means that nobody has read it yet, not that the programme is open.
+- "Check the closing date by hand" means that the date is unknown, not that the programme is open.
+  `programme-manual-checks.tsv` holds the page to start from and the reason for the larger universities:
+  `blocked` (the site refuses automated reading), `by department`, `not found` (no list of dates found),
+  `status only` (open or closed, no date) or `partly read`.
 - Dates are for an autumn start and, where a university separates them, for international
   applicants. A final date is taken before a priority date, so check funding deadlines on the page.
 - Most universities name day and month only. The year follows from the current admission season.

@@ -1,0 +1,61 @@
+region	institution	reason	url
+us	University of Michigan-Ann Arbor	blocked	https://rackham.umich.edu/programs-of-study/
+us	Harvard University	blocked	https://gsas.harvard.edu/programs
+us	Columbia University in the City of New York	blocked	https://gsas.columbia.edu/content/admissions-deadlines
+us	Princeton University	blocked	https://gradschool.princeton.edu/admission-onboarding/prepare/deadlines-and-fees
+us	Cornell University	blocked	https://gradschool.cornell.edu/
+us	Massachusetts Institute of Technology	blocked	https://oge.mit.edu/
+us	Johns Hopkins University	blocked	https://krieger.jhu.edu/graduate-admissions/programs-and-deadlines/
+us	University of North Carolina at Chapel Hill	blocked	https://gradschool.unc.edu/admissions/deadlines/
+us	University of Minnesota-Twin Cities	blocked	https://grad.umn.edu/
+us	University of California-Davis	blocked	https://grad.ucdavis.edu/programs
+us	University of California-San Francisco	blocked	https://graduate.ucsf.edu/node/18626
+us	CUNY Graduate School and University Center	blocked	https://www.gc.cuny.edu/
+us	University of Pittsburgh-Pittsburgh Campus	blocked	https://asgraduate.pitt.edu/admissions/application-deadlines
+us	Dartmouth College	blocked	https://graduate.dartmouth.edu/admissions/application-deadlines
+us	University of Chicago	by department	https://grad.uchicago.edu/programs/
+us	University of California-San Diego	by department	https://grad.ucsd.edu/admissions/programs.html
+us	University of Utah	by department	https://gradschool.utah.edu/degree-programs-and-contacts/index.php
+us	Boston University	by department	https://www.bu.edu/grad/program-search/
+us	Northwestern University	by department	https://www.tgs.northwestern.edu/admission/academic-programs/explore-programs/
+us	University of California-Los Angeles	not found	https://grad.ucla.edu/programs/
+us	University of Washington-Seattle Campus	not found	https://grad.uw.edu/programs/find-a-graduate-program/
+us	University of Illinois Urbana-Champaign	not found	https://grad.illinois.edu/admissions
+us	Pennsylvania State University-Main Campus	not found	https://gradschool.psu.edu/academics/degree-programs
+us	Stanford University	not found	https://gradadmissions.stanford.edu/explore-programs
+us	Georgia Institute of Technology-Main Campus	not found	https://gradapp.gatech.edu/portal/program-info
+us	New York University	not found	https://gsas.nyu.edu/
+us	University of Southern California	not found	https://graduateschool.usc.edu/
+us	Washington University in St Louis	not found	https://gradstudies.artsci.washu.edu/apply
+us	Vanderbilt University	not found	https://www.vanderbilt.edu/academics/program-finder/
+us	University of Georgia	not found	https://grad.uga.edu/admissions/application-deadlines/
+us	University of Maryland-College Park	not found	https://gradschool.umd.edu/calendar/deadlines/admissions-deadlines
+us	North Carolina State University at Raleigh	not found	https://grad.ncsu.edu/admissions/deadlines/
+us	Virginia Polytechnic Institute and State University	not found	https://graduateschool.vt.edu/admissions/how-to-apply/deadlines.html
+us	University of Colorado Boulder	not found	https://www.colorado.edu/graduateschool/admissions/where-begin/program-information-deadlines
+us	University of California-Irvine	not found	https://grad.uci.edu/admissions/degree-programs/
+us	University of Florida	not found	https://grad.ufl.edu/
+us	Michigan State University	not found	https://grad.msu.edu/
+us	Arizona State University Campus Immersion	not found	https://graduate.asu.edu/
+us	University of Arizona	not found	https://grad.arizona.edu/programs
+us	Carnegie Mellon University	not found	https://www.cmu.edu/graduate/
+us	Purdue University-Main Campus	partly read	https://www.purdue.edu/academics/ogsps/program-search/
+ca	University of Alberta	blocked	https://www.ualberta.ca/graduate-studies/
+ca	University of Toronto	by department	https://www.sgs.utoronto.ca/programs/
+ca	McGill University	by department	https://mcgill.ca/gradapplicants/how-apply/you-apply-mcgill/application-deadlines
+ca	Queen's University	by department	https://www.queensu.ca/grad-postdoc/grad-studies/programs-degrees
+ca	University of Manitoba	by department	https://umanitoba.ca/graduate-studies/admissions/programs-of-study
+ca	University of Saskatchewan	by department	https://grad.usask.ca/programs/find-a-program.php
+ca	Toronto Metropolitan University	status only	https://www.torontomu.ca/graduate/future-students/application-dates/
+ca	Western University	not found	https://grad.uwo.ca/admissions/explore-our-programs.cfm
+ca	University of Calgary	not found	https://grad.ucalgary.ca/future-students/graduate/discover-opportunities/explore-programs
+ca	Simon Fraser University	not found	https://www.sfu.ca/gradstudies/apply/programs.html
+ca	University of Victoria	not found	https://www.uvic.ca/graduate/admissions/dates-deadlines/index.php
+ca	University of Ottawa-Université d'Ottawa	not found	https://www.uottawa.ca/study/graduate-studies
+ca	York University	not found	https://futurestudents.yorku.ca/program-search/
+ca	Université de Montréal	not found	https://admission.umontreal.ca/
+ca	Dalhousie University	not found	https://www.dal.ca/faculty/gradstudies.html
+ca	University of Guelph	not found	https://www.uoguelph.ca/programs/graduate
+ae	Khalifa University Of Science And Technology	not found	https://www.ku.ac.ae/graduate-admission
+ae	Mohamed Bin Zayed University Of Artificial Intelligence	blocked	https://mbzuai.ac.ae/study/phd-program/
+qa	Qatar University	not found	https://www.qu.edu.qa/en/academics/graduate

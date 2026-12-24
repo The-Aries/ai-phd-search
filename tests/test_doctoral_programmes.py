@@ -183,6 +183,17 @@ class SearchTest(unittest.TestCase):
                 app.command_programmes("ca", limit=1)
             self.assertIn("4 programmes in Canada; 1 shown.", output.getvalue())
 
+    def test_programmes_without_a_date_say_where_to_look(self):
+        output = io.StringIO()
+        with patch.object(dp, "load", return_value=self.rows), patch.object(dp, "manual_checks", return_value={"Y": ("blocked", "https://y.edu/")}), redirect_stdout(output):
+            app.command_programmes("ca", "robotics")
+        self.assertIn("check the closing date by hand (blocked): https://y.edu/", output.getvalue())
+        self.assertEqual(output.getvalue().count("by hand"), 2)
+
+    def test_manual_checks_name_listed_institutions(self):
+        for region in ("us", "ca", "ae"):
+            self.assertLessEqual(dp.manual_checks(region).keys(), {row["institution"] for row in dp.load(region)})
+
 
 if __name__ == "__main__":
     unittest.main()

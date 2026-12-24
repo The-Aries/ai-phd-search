@@ -326,6 +326,13 @@ def load(region):
         return tuple(csv.DictReader(handle, delimiter="\t"))
 
 
+@functools.cache
+def manual_checks(region):
+    """Where to look up closing dates by hand: {institution: (reason, address)}."""
+    with open(FOLDER / "programme-manual-checks.tsv", encoding="utf-8", newline="") as handle:
+        return {row["institution"]: (row["reason"], row["url"]) for row in csv.DictReader(handle, delimiter="\t") if row["region"] == region}
+
+
 def search(region, words="", institution="", open_on=None):
     """Programmes whose field holds every word, largest first; open_on keeps those with a later closing date."""
     wanted, school = normalized(words).split(), normalized(institution)

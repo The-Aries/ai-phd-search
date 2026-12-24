@@ -1917,9 +1917,12 @@ def command_scrape_employers(region, employer_keys=()):
 def command_programmes(region, field="", institution="", only_open=False, limit=50):
     today = datetime.date.today().isoformat() if only_open else None
     rows = doctoral_programmes.search(region, field, institution, today)
+    checks = doctoral_programmes.manual_checks(region)
     for row in rows[:limit or None]:
+        reason, page = checks.get(row["institution"], ("", ""))
+        by_hand = "check the closing date by hand" + (f" ({reason}): {page}" if page else "")
         facts = (row["institution"], row["field"], row["city"], f"{row['degrees']} doctorates in {row['year']}" if row["degrees"] else "",
-                 f"closes {row['deadline']}" if row["deadline"] else "closing date not recorded", row["funding"], row["url"])
+                 f"closes {row['deadline']}" if row["deadline"] else by_hand, row["funding"], row["url"])
         print(" | ".join(filter(None, facts)))
     print(f"{len(rows)} programmes in {doctoral_programmes.REGIONS[region]}; {min(len(rows), limit or len(rows))} shown.")
 
