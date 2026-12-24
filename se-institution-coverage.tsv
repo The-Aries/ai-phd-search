@@ -1,0 +1,35 @@
+group	institution	status	entry_url	reason
+state, right to award doctorates	Karlstad University	automated	https://kau.varbi.com/en/	Read by the 'kau' source.
+state, right to award doctorates	Karolinska Institutet	automated	https://ki.varbi.com/en/	Read by the 'ki' source.
+state, right to award doctorates	Kristianstad University	automated	https://hkr.varbi.com/en/	Read by the 'hkr' source.
+state, right to award doctorates	KTH Royal Institute of Technology	automated	https://kth.varbi.com/en/	Read by the 'kth' source.
+state, right to award doctorates	Linköping University	automated	https://web103.reachmee.com/ext/I011/853/main?site=7&validator=d7a66c13be778ef950c393a904293789&lang=UK	Read by the 'liu' source.
+state, right to award doctorates	Linnaeus University	portal	https://arbetsformedlingen.se/platsbanken	Own board not read. The 'portal' source covers what it sends to the national job portal.
+state, right to award doctorates	Luleå University of Technology	automated	https://web103.reachmee.com/ext/I003/583/main?site=5&validator=68a0c61034f021baa4299701b2dc5325&lang=UK	Read by the 'ltu' source.
+state, right to award doctorates	Lund University	automated	https://lu.varbi.com/en/	Read by the 'lu' source.
+state, right to award doctorates	Mid Sweden University	automated	https://miun.varbi.com/en/	Read by the 'miun' source.
+state, right to award doctorates	Örebro University	automated	https://web103.reachmee.com/ext/I003/354/main?site=12&validator=fe5113edcdf298b951d93f1ee85f632e&lang=UK	Read by the 'oru' source.
+state, right to award doctorates	Stockholm University	automated	https://su.varbi.com/en/	Read by the 'su' source.
+state, right to award doctorates	Swedish University of Agricultural Sciences	automated	https://web103.reachmee.com/ext/I017/1114/main?site=6&validator=107666e3b6b77a48547b7422cbb04714&lang=UK	Read by the 'slu' source.
+state, right to award doctorates	Umeå University	automated	https://umu.varbi.com/en/	Read by the 'umu' source.
+state, right to award doctorates	University of Gothenburg	automated	https://web103.reachmee.com/ext/I005/1035/main?site=7&validator=9b89bead79bb7258ad55c8d75228e5b7&lang=UK	Read by the 'gu' source.
+state, right to award doctorates	Uppsala University	automated	https://uu.varbi.com/en/	Read by the 'uu' source.
+state, right to award doctorates	Blekinge Institute of Technology	automated	https://web106.reachmee.com/ext/I002/1363/main?site=6&validator=dba74fd90a05039edb55593ed955cbc5&lang=UK	Read by the 'bth' source.
+state, right to award doctorates	Dalarna University	portal	https://arbetsformedlingen.se/platsbanken	Own board not read. The 'portal' source covers what it sends to the national job portal.
+state, right to award doctorates	Halmstad University	automated	https://hh.varbi.com/en/	Read by the 'hh' source.
+state, right to award doctorates	Mälardalen University	automated	https://web103.reachmee.com/ext/I018/1151/main?site=6&validator=b794921ef43b510ae6e5f2dee2761c1b&lang=UK	Read by the 'mdu' source.
+state, right to award doctorates	Malmö University	automated	https://web103.reachmee.com/ext/I005/1015/main?site=6&validator=df9f5539db53eab37b3e3087d2a2669b&lang=UK	Read by the 'mau' source.
+state, right to award doctorates	Södertörn University	portal	https://arbetsformedlingen.se/platsbanken	Own board not read. The 'portal' source covers what it sends to the national job portal.
+state, right to award doctorates	Swedish Defence University	automated	https://fhs.varbi.com/en/	Read by the 'fhs' source.
+state, right to award doctorates	The Swedish School of Sport and Health Sciences	portal	https://arbetsformedlingen.se/platsbanken	Own board not read. The 'portal' source covers what it sends to the national job portal.
+state, right to award doctorates	University of Borås	portal	https://arbetsformedlingen.se/platsbanken	Own board not read. The 'portal' source covers what it sends to the national job portal.
+state, right to award doctorates	University of Gävle	automated	https://hogskolanigavle.varbi.com/en/	Read by the 'hogskolanigavle' source.
+state, right to award doctorates	University of Skövde	portal	https://arbetsformedlingen.se/platsbanken	Own board not read. The 'portal' source covers what it sends to the national job portal.
+state, right to award doctorates	University West	automated	https://hv.varbi.com/en/	Read by the 'hv' source.
+state, right to award doctorates	Stockholm University of the Arts	portal	https://arbetsformedlingen.se/platsbanken	Own board not read. The 'portal' source covers what it sends to the national job portal.
+independent, right to award doctorates	Chalmers University of Technology	automated	https://web103.reachmee.com/ext/I003/304/main?site=5&validator=a72aeedd63ec10de71e46f8d91d0d57c&lang=UK	Read by the 'chalmers' source.
+independent, right to award doctorates	Jönköping University	automated	https://ju.varbi.com/en/	Read by the 'ju' source.
+independent, right to award doctorates	Stockholm School of Economics	automated	https://hhs.varbi.com/en/	Read by the 'hhs' source.
+independent, right to award doctorates	Marie Cederschiöld University	portal	https://arbetsformedlingen.se/platsbanken	Own board not read. The 'portal' source covers what it sends to the national job portal.
+independent, right to award doctorates	Sophiahemmet University	portal	https://arbetsformedlingen.se/platsbanken	Own board not read. The 'portal' source covers what it sends to the national job portal.
+independent, right to award doctorates	University College Stockholm	portal	https://arbetsformedlingen.se/platsbanken	Own board not read. The 'portal' source covers what it sends to the national job portal.

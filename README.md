@@ -449,14 +449,14 @@ readers, so both need a browser. PhD positions at applied sciences and teacher e
 institutions generally run with a partner university that awards the degree.
 Research institutes and hospitals were added by hand and are not a complete list.
 
-### Norway, Austria and Iceland
+### Norway, Austria, Iceland and Sweden
 
 These countries use the same command, options and evidence rules as the Swiss sync.
 
 ```bash
 ./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region no
 ./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region at --employer tuwien
-./.venv/bin/python ai_phd_search.py --data-dir /path/to/data list --region no --urgent
+./.venv/bin/python ai_phd_search.py --data-dir /path/to/data list --region se --urgent
 ```
 
 - **Norway** (`no`, [audit](no-institution-coverage.tsv) after the
@@ -475,6 +475,11 @@ These countries use the same command, options and evidence rules as the Swiss sy
 - **Iceland** (`is`, [audit](is-institution-coverage.tsv)). The state portal Starfatorg covers
   the state universities, hospitals and institutes. Reykjavik University is read directly.
   Few positions are open at any time.
+- **Sweden** (`se`, [audit](se-institution-coverage.tsv) after the
+  [UHR list](https://www.uhr.se/en/start/recognition-of-foreign-qualifications/enic-naric-sweden/higher-education-institutions-in-sweden/)).
+  The national job portal misses many posts, so 24 universities are read on their own boards
+  and the portal adds every other employer. The English version of an ad is used when
+  there is one. A full run takes several minutes.
 
 ### Personal matching and digest
 
