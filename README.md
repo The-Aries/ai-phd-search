@@ -520,6 +520,38 @@ command, options and evidence rules as the Swiss sync.
 - **Portugal** (`pt`, [audit](pt-institution-coverage.tsv)). Only Porto and four institutes can be
   read. Most calls appear on EURAXESS and ERACareers, which do not admit automated readers.
 
+### North America and the Middle East: programmes instead of posts
+
+Universities in these countries mostly admit doctoral students by programme and year, so there
+are few single posts to synchronise. The `programmes` command searches a list of doctoral
+programmes in **all fields**:
+
+```bash
+./.venv/bin/python ai_phd_search.py programmes --region us --field neuroscience
+./.venv/bin/python ai_phd_search.py programmes --region ca --open
+```
+
+| Region | Source of the list | Closing dates |
+|---|---|---|
+| `us` | [IPEDS](https://nces.ed.gov/ipeds/datacenter/), research doctorates awarded in 2024 | Berkeley, Yale and Duke |
+| `ca` | [Statistics Canada, table 37-10-0278](https://www150.statcan.gc.ca/n1/tbl/csv/37100278-eng.zip), 2024 | University of British Columbia |
+| `ae` | [Commission for Academic Accreditation](https://www.caa.ae/Pages/Programs/All.aspx), active PhD programmes | none |
+| `qa` | Hamad Bin Khalifa University only | Hamad Bin Khalifa University |
+| `sa` | KAUST only | KAUST |
+
+- A US or Canadian programme that awarded no doctorate in 2024 is missing. Statistics Canada
+  rounds its numbers to multiples of three.
+- Programmes of a university with closing dates appear twice: once under the official field name
+  and once under the university's own name.
+- "Closing date not recorded" means that nobody has read it yet, not that the programme is open.
+- Yale names no year; it follows from the admission season.
+- The lists say nothing about funding, except for the University of British Columbia. The US list
+  includes universities that teach mostly online, such as Liberty and Walden.
+- Israel is not covered: the public list of its Council for Higher Education ends at the master's
+  degree. Qatar University and the other Saudi universities are not covered either.
+
+`python doctoral_programmes.py REGION [FILE ...]` writes a list again from the downloaded register.
+
 ### Personal matching and digest
 
 With `user_profile.md` configured, the chat skills can also generate a personal

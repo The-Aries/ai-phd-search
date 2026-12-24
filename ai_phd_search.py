@@ -13,6 +13,7 @@ from bs4 import BeautifulSoup
 
 import belgian_employers
 import danish_employers
+import doctoral_programmes
 import dutch_employers
 import finnish_employers
 import french_employers
@@ -1913,6 +1914,16 @@ def command_scrape_employers(region, employer_keys=()):
     return not failures
 
 
+def command_programmes(region, field="", institution="", only_open=False, limit=50):
+    today = datetime.date.today().isoformat() if only_open else None
+    rows = doctoral_programmes.search(region, field, institution, today)
+    for row in rows[:limit or None]:
+        facts = (row["institution"], row["field"], row["city"], f"{row['degrees']} doctorates in {row['year']}" if row["degrees"] else "",
+                 f"closes {row['deadline']}" if row["deadline"] else "closing date not recorded", row["funding"], row["url"])
+        print(" | ".join(filter(None, facts)))
+    print(f"{len(rows)} programmes in {doctoral_programmes.REGIONS[region]}; {min(len(rows), limit or len(rows))} shown.")
+
+
 def _supervisor_label(sup):
     return sup["name"] + (f" ({sup['institution']})" if sup.get("institution") else "")
 
@@ -2535,6 +2546,13 @@ def main():
 
     subparsers.add_parser("summary", help="Print summary counts of all jobs in the database by status")
 
+    programmes_cmd = subparsers.add_parser("programmes", help="Search doctoral programmes of countries that admit by programme, in all fields")
+    programmes_cmd.add_argument("--region", required=True, choices=sorted(doctoral_programmes.REGIONS))
+    programmes_cmd.add_argument("--field", default="", help="Words that the field of study must contain")
+    programmes_cmd.add_argument("--institution", default="", help="Part of the institution's name")
+    programmes_cmd.add_argument("--open", action="store_true", help="Only programmes with a known closing date that has not passed")
+    programmes_cmd.add_argument("--limit", type=int, default=50, help="Rows to print; 0 prints all")
+
     list_cmd = subparsers.add_parser("list", help="List jobs filtered by status (defaults to all non-rejected jobs)")
     list_cmd.add_argument("--status", help="Status to filter by (e.g. pending, shortlisted, applied)")
     list_cmd.add_argument("--urgent", action="store_true", help="Sort active jobs by nearest application deadline")
@@ -2644,6 +2662,8 @@ def main():
         command_ingest(args.jobs_file)
     elif args.command == "summary":
         command_summary()
+    elif args.command == "programmes":
+        command_programmes(args.region, args.field, args.institution, args.open, args.limit)
     elif args.command == "list":
         if args.json and (args.supervisors or not args.region):
             parser.error("--json requires --region and exports jobs only")
