@@ -483,8 +483,8 @@ These countries use the same command, options and evidence rules as the Swiss sy
 
 ### More Western European countries
 
-Denmark, Finland, Luxembourg and Belgium use the same command, options and evidence rules as
-the Swiss sync.
+Denmark, Finland, Luxembourg, Belgium and France use the same command, options and evidence
+rules as the Swiss sync.
 
 ```bash
 ./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region dk
@@ -503,6 +503,11 @@ the Swiss sync.
 - **Belgium** (`be`, [audit](be-institution-coverage.tsv)). The five Flemish universities, UCLouvain,
   ULB and two institutes are read. ULB's full texts are PDF files that refuse automated readers,
   so only its short texts are stored. Liège and Mons are not covered.
+- **France** (`fr`, [audit](fr-institution-coverage.tsv) after the
+  [ministry's open data](https://data.enseignementsup-recherche.gouv.fr/)). CNRS, CEA, Inria and
+  other organisations are read directly. The national board of ABG adds universities; its copies of
+  offers from these organisations and its theses abroad are left out. Most doctoral schools publish
+  only on ADUM, which excludes automated readers, so many university theses are missing.
 
 ### Personal matching and digest
 
