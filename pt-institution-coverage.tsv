@@ -1,0 +1,21 @@
+group	institution	status	entry_url	reason
+public university	University of Porto	automated	https://www.up.pt/portal/en/explore/about-uporto/recruitment-opportunities/	Read by the 'up' source.
+public university	University of Lisbon	manual	https://www.ulisboa.pt/	No list of PhD grants could be read automatically. The national boards EURAXESS (HTTP 403) and ERACareers (failed connection) could not be read either.
+public university	NOVA University Lisbon	manual	https://www.unl.pt/	No list of PhD grants could be read automatically. The national boards EURAXESS (HTTP 403) and ERACareers (failed connection) could not be read either.
+public university	University of Coimbra	manual	https://www.uc.pt/	No list of PhD grants could be read automatically. The national boards EURAXESS (HTTP 403) and ERACareers (failed connection) could not be read either.
+public university	University of Minho	manual	https://www.uminho.pt/	No list of PhD grants could be read automatically. The national boards EURAXESS (HTTP 403) and ERACareers (failed connection) could not be read either.
+public university	University of Aveiro	manual	https://www.ua.pt/	No list of PhD grants could be read automatically. The national boards EURAXESS (HTTP 403) and ERACareers (failed connection) could not be read either.
+public university	University of Beira Interior	manual	https://www.ubi.pt/	No list of PhD grants could be read automatically. The national boards EURAXESS (HTTP 403) and ERACareers (failed connection) could not be read either.
+public university	University of Évora	manual	https://www.uevora.pt/	No list of PhD grants could be read automatically. The national boards EURAXESS (HTTP 403) and ERACareers (failed connection) could not be read either.
+public university	University of Algarve	manual	https://www.ualg.pt/	No list of PhD grants could be read automatically. The national boards EURAXESS (HTTP 403) and ERACareers (failed connection) could not be read either.
+public university	University of Trás-os-Montes and Alto Douro	manual	https://www.utad.pt/	No list of PhD grants could be read automatically. The national boards EURAXESS (HTTP 403) and ERACareers (failed connection) could not be read either.
+public university	University of the Azores	manual	https://www.uac.pt/	No list of PhD grants could be read automatically. The national boards EURAXESS (HTTP 403) and ERACareers (failed connection) could not be read either.
+public university	University of Madeira	manual	https://www.uma.pt/	No list of PhD grants could be read automatically. The national boards EURAXESS (HTTP 403) and ERACareers (failed connection) could not be read either.
+public university	ISCTE – University Institute of Lisbon	manual	https://www.iscte-iul.pt/	No list of PhD grants could be read automatically. The national boards EURAXESS (HTTP 403) and ERACareers (failed connection) could not be read either.
+public university	Universidade Aberta	manual	https://portal.uab.pt/	No list of PhD grants could be read automatically. The national boards EURAXESS (HTTP 403) and ERACareers (failed connection) could not be read either.
+research institute	Gulbenkian Institute for Molecular Medicine	automated	https://gimm.pt/jobs/	Read by the 'gimm' source.
+research institute	iBET	automated	https://www.ibet.pt/careers/job-offers/opportunities/	Read by the 'ibet' source.
+research institute	Institute of Systems and Robotics, Coimbra	automated	https://www.isr.uc.pt/opportunities?page=0	Read by the 'isr' source.
+research institute	INESC-ID	automated	https://www.inesc-id.pt/team/positions/	Read by the 'inescid' source.
+research institute	INESC TEC	manual	https://www.inesctec.pt/en/opportunities	The page does not contain its list.
+research institute	ITQB NOVA	manual	https://www.itqb.unl.pt/jobs	Only calls for PhD holders were listed.

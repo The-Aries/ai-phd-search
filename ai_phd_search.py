@@ -25,6 +25,7 @@ import netherlands
 import austrian_employers
 import icelandic_employers
 import norwegian_employers
+import portuguese_employers
 import spanish_employers
 import swedish_employers
 import swiss_employers
@@ -45,7 +46,7 @@ EMPLOYER_REGIONS = {"ch": swiss_employers, "no": norwegian_employers,
                     "at": austrian_employers, "is": icelandic_employers, "se": swedish_employers,
                     "dk": danish_employers, "fi": finnish_employers, "lu": luxembourgish_employers,
                     "be": belgian_employers, "fr": french_employers, "ie": irish_employers,
-                    "es": spanish_employers, "it": italian_employers}
+                    "es": spanish_employers, "it": italian_employers, "pt": portuguese_employers}
 
 REGION_SOURCES = {
     "uk": ("findaphd", "jobsacuk"),
@@ -59,7 +60,7 @@ REGION_NAMES = {"de": "Germany", "nl": "Netherlands", "ch": "Switzerland", "no":
                 "at": "Austria", "is": "Iceland", "se": "Sweden",
                 "dk": "Denmark", "fi": "Finland", "lu": "Luxembourg",
                 "be": "Belgium", "fr": "France", "ie": "Ireland",
-                "es": "Spain", "it": "Italy"}
+                "es": "Spain", "it": "Italy", "pt": "Portugal"}
 REGION_ZONES = {"nl": netherlands.TIMEZONE, **{region: module.TIMEZONE for region, module in EMPLOYER_REGIONS.items()}}
 
 
@@ -90,6 +91,7 @@ def parse_region(value):
         "ie": "ie", "ireland": "ie", "éire": "ie",
         "es": "es", "spain": "es", "españa": "es",
         "it": "it", "italy": "it", "italia": "it",
+        "pt": "pt", "portugal": "pt",
     }
     normalized = aliases.get(value.strip().lower())
     if not normalized:

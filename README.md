@@ -483,8 +483,8 @@ These countries use the same command, options and evidence rules as the Swiss sy
 
 ### More Western European countries
 
-Denmark, Finland, Luxembourg, Belgium, France, Ireland, Spain and Italy use the same command,
-options and evidence rules as the Swiss sync.
+Denmark, Finland, Luxembourg, Belgium, France, Ireland, Spain, Italy and Portugal use the same
+command, options and evidence rules as the Swiss sync.
 
 ```bash
 ./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region dk
@@ -517,6 +517,8 @@ options and evidence rules as the Swiss sync.
   [ministry's open data](https://dati-ustat.mur.gov.it/dataset/metadati)). The ministry's register of
   doctoral calls serves all universities. A call can stand for one topic or for a whole
   programme with many places.
+- **Portugal** (`pt`, [audit](pt-institution-coverage.tsv)). Only Porto and four institutes can be
+  read. Most calls appear on EURAXESS and ERACareers, which do not admit automated readers.
 
 ### Personal matching and digest
 
