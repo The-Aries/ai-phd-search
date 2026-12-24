@@ -483,8 +483,8 @@ These countries use the same command, options and evidence rules as the Swiss sy
 
 ### More Western European countries
 
-Denmark, Finland, Luxembourg, Belgium, France and Ireland use the same command, options and
-evidence rules as the Swiss sync.
+Denmark, Finland, Luxembourg, Belgium, France, Ireland and Spain use the same command, options
+and evidence rules as the Swiss sync.
 
 ```bash
 ./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region dk
@@ -510,6 +510,9 @@ evidence rules as the Swiss sync.
   only on ADUM, which excludes automated readers, so many university theses are missing.
 - **Ireland** (`ie`, [audit](ie-institution-coverage.tsv)). jobs.ac.uk, Cork and Tyndall are read.
   Few Irish universities keep a readable list of PhD posts.
+- **Spain** (`es`, [audit](es-institution-coverage.tsv) after the
+  [CRUE list](https://www.crue.org/universidades/)). CSIC, two universities and twelve research
+  centres are read. The calls of most universities are missing.
 
 ### Personal matching and digest
 

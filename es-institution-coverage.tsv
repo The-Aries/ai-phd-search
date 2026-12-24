@@ -1,0 +1,96 @@
+group	institution	status	entry_url	reason
+public university	Universidad de Almería	manual	https://www.ual.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Cádiz	manual	https://www.uca.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Córdoba	manual	http://www.uco.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad Loyola Andalucía	manual	https://www.uloyola.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Granada	manual	https://www.ugr.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Huelva	manual	http://www.uhu.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Jaén	manual	https://www.ujaen.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Málaga	manual	http://www.uma.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad Internacional de Andalucía	manual	https://www.unia.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad Pablo de Olavide	manual	http://www.upo.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Sevilla	manual	http://www.us.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad San Jorge	manual	https://www.usj.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Zaragoza	manual	http://www.unizar.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Oviedo	manual	http://www.uniovi.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Las Palmas de Gran Canaria	manual	http://www.ulpgc.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de La Laguna	manual	https://www.ull.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Cantabria	manual	http://www.unican.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad Católica de Ávila	manual	https://www.ucavila.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Burgos	manual	https://www.ubu.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de León	manual	https://www.unileon.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad Pontificia de Salamanca	manual	https://www.upsa.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Salamanca	manual	https://www.usal.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	IE University	manual	https://www.ie.edu	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad Europea Miguel de Cervantes	manual	http://www.uemc.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Valladolid	manual	http://www.uva.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Castilla-La Mancha	manual	https://www.uclm.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universitat Abat Oliba CEU	manual	https://www.uaoceu.es/	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universitat Autònoma de Barcelona	manual	https://www.uab.cat	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universitat de Barcelona	manual	http://www.ub.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universitat Internacional de Catalunya	manual	http://www.unica.edu	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universitat Oberta de Catalunya	manual	http://www.uoc.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universitat Politècnica de Catalunya	automated	https://talenthub.upc.edu/en/jobs/r1	Read by the 'upc' source.
+public university	Universitat Pompeu Fabra	manual	http://www.upf.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universitat Ramon Llull	manual	http://www.url.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universitat de Vic	manual	https://www.uvic.cat	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universitat de Girona	manual	http://www.udg.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universitat de Lleida	manual	http://www.udl.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universitat Rovira i Virgili	manual	http://www.urv.cat	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Alcalá	manual	https://www.uah.es/es/	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad Alfonso X El Sabio	manual	https://www.uax.es/	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad Antonio de Nebrija	manual	https://www.nebrija.com	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad Autónoma de Madrid	automated	https://www.uam.es/uam/en/investigacion/ofertas-empleo	Read by the 'uam' source.
+private university	Universidad Camilo José Cela	manual	http://www.ucjc.edu	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad Carlos III de Madrid	manual	http://www.uc3m.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad CEU San Pablo	manual	http://www.ceu.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad Complutense de Madrid	manual	http://www.ucm.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad a Distancia de Madrid	manual	http://www.udima.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad Europea de Madrid	manual	https://universidadeuropea.com/	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad Francisco de Vitoria	manual	http://www.ufv.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad Politécnica de Madrid	manual	http://www.upm.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad Pontificia Comillas	manual	https://www.comillas.edu/	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad Rey Juan Carlos	manual	http://www.urjc.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad de Navarra	manual	http://www.unav.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad Pública de Navarra	manual	http://www.unavarra.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Alicante	manual	http://www.ua.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad Miguel Hernández de Elche	manual	http://www.umh.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universitat Jaume I	manual	http://www.uji.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad Católica de Valencia San Vicente Mártir	manual	http://www.ucv.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad CEU Cardenal Herrera	manual	https://www.uchceu.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universitat Politècnica de València	manual	http://www.upv.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universitat de València	manual	https://www.uv.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad Internacional de Valencia	manual	https://www.universidadviu.com/es/	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad internacional Menéndez Pelayo	manual	http://www.uimp.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad Nacional de Educación a Distancia	manual	http://www.uned.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Extremadura	manual	https://www.unex.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidade da Coruña	manual	http://www.udc.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidade de Santiago de Compostela	partial	https://citius.gal/en/talent/job-offers/	Read by the 'citius' source. Only its centre CiTIUS.
+public university	Universidade de Vigo	manual	http://www.uvigo.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universitat de les Illes Balears	manual	http://www.uib.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad Internacional de La Rioja	manual	http://www.unir.net	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de La Rioja	manual	https://www.unirioja.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad de Deusto	manual	http://www.deusto.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Euskal Herriko Unibertsitatea	manual	http://www.ehu.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Mondragon Unibertsitatea	manual	http://www.mondragon.edu	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+private university	Universidad Católica San Antonio de Murcia	manual	http://www.ucam.edu	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad de Murcia	manual	http://www.um.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+public university	Universidad Politécnica de Cartagena	manual	http://www.upct.es	Its own calls are not read; the national EURAXESS board refuses automated readers (HTTP 403).
+research institute	Spanish National Research Council (CSIC)	automated	https://sede.csic.gob.es/tramites/convocatorias-de-personal	Read by the 'csic' source.
+research institute	Barcelona Supercomputing Center	automated	https://www.bsc.es/join-us/job-opportunities	Read by the 'bsc' source.
+research institute	ICN2	automated	https://jobs.icn2.cat/	Read by the 'icn2' source.
+research institute	ICIQ	automated	https://careers.iciq.org/jobs	Read by the 'iciq' source.
+research institute	IBEC	automated	https://ibecbarcelona.eu/careers-at-ibec/jobs/jobs-scientific-and-technical-job-opportunities/	Read by the 'ibec' source.
+research institute	ISGlobal	automated	https://jobs.isglobal.org/jobs	Read by the 'isglobal' source.
+research institute	ICFO	automated	https://jobs.icfo.eu/index.php	Read by the 'icfo' source.
+research institute	IFAE	automated	https://www.ifae.es/careers/jobs/	Read by the 'ifae' source.
+research institute	IMDEA Materials	automated	https://jobs.materials.imdea.org/	Read by the 'imdeamat' source.
+research institute	CIC biomaGUNE	automated	https://www.cicbiomagune.es/job-offers	Read by the 'biomagune' source.
+research institute	CIC nanoGUNE	automated	https://www.nanogune.eu/en/nanogune/join-us	Read by the 'nanogune' source.
+research institute	Centre for Genomic Regulation	automated	https://recruitment.crg.eu/content/jobs/open-positions	Read by the 'crg' source.
+research institute	IMDEA Software	manual	https://software.imdea.org/	The site refuses automated readers (HTTP 403).
+research institute	CTTC	manual	https://www.cttc.cat/	robots.txt excludes the list.
+research institute	Computer Vision Center (CVC)	manual	https://www.cvc.uab.es/	The connection fails because of the certificate.
+research institute	Institut de Robòtica i Informàtica Industrial (IRI)	manual	https://www.iri.upc.edu/	The connection fails because of the certificate.
+research institute	IRB Barcelona	manual	https://www.irbbarcelona.org/	No PhD list could be read automatically.
+research institute	BCAM	manual	http://www.bcamath.org/	The list is only served without encryption.
