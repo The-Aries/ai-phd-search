@@ -1,0 +1,6 @@
+group	institution	status	entry_url	reason
+university	University of Luxembourg	automated	https://www.uni.lu/en/wp-json/wp/v2/jobs	Read by the 'unilu' source. Most ads do not state a deadline.
+research institute	Luxembourg Institute of Socio-Economic Research (LISER)	automated	https://jobs.liser.lu/googlefeed.xml	Read by the 'liser' source.
+research institute	Luxembourg Institute of Health (LIH)	automated	https://www.lih.lu/en/jobs/	Read by the 'lih' source.
+research institute	Luxembourg Institute of Science and Technology (LIST)	manual	https://www.list.lu/	The list has no readable links to its ads.
+research institute	Max Planck Institute Luxembourg	manual	https://www.mpi.lu/	The address now leads to the Max Planck Society; no list of posts was found.
