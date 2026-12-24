@@ -15,6 +15,7 @@ import dutch_employers
 import germany
 import german_universities
 import netherlands
+import austrian_employers
 import norwegian_employers
 import swiss_employers
 try:
@@ -30,7 +31,8 @@ DB_PATH = os.path.join(DATA_DIR, DB_FILENAME)
 BROWSER_PROFILE_DIR = os.path.join(DATA_DIR, ".browser_profile")
 
 # Countries read from employers' own sites and national job portals by the same command.
-EMPLOYER_REGIONS = {"ch": swiss_employers, "no": norwegian_employers}
+EMPLOYER_REGIONS = {"ch": swiss_employers, "no": norwegian_employers,
+                    "at": austrian_employers}
 
 REGION_SOURCES = {
     "uk": ("findaphd", "jobsacuk"),
@@ -40,7 +42,8 @@ REGION_SOURCES = {
 }
 EVIDENCE_REGIONS = ("de", "nl", *EMPLOYER_REGIONS)
 EVIDENCE_SOURCES = tuple(source for region in EVIDENCE_REGIONS for source in REGION_SOURCES[region])
-REGION_NAMES = {"de": "Germany", "nl": "Netherlands", "ch": "Switzerland", "no": "Norway"}
+REGION_NAMES = {"de": "Germany", "nl": "Netherlands", "ch": "Switzerland", "no": "Norway",
+                "at": "Austria"}
 REGION_ZONES = {"nl": netherlands.TIMEZONE, **{region: module.TIMEZONE for region, module in EMPLOYER_REGIONS.items()}}
 
 
@@ -60,6 +63,7 @@ def parse_region(value):
         "nl": "nl", "netherlands": "nl", "nederland": "nl",
         "ch": "ch", "switzerland": "ch", "schweiz": "ch", "suisse": "ch",
         "no": "no", "norway": "no", "norge": "no",
+        "at": "at", "austria": "at", "österreich": "at",
     }
     normalized = aliases.get(value.strip().lower())
     if not normalized:

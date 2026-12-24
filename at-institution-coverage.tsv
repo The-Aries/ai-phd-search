@@ -1,0 +1,87 @@
+group	institution	status	entry_url	reason
+public university	University of Vienna	automated	https://jobs.univie.ac.at/sitemal.xml	Read by the 'univie' source.
+public university	WU Vienna University of Economics and Business	automated	https://jobs.wu.ac.at/stellenangebote.html	Read by the 'wu' source.
+public university	University of Innsbruck	automated	https://lfuonline.uibk.ac.at/public/karriereportal.home?lang=de	Read by the 'uibk' source.
+public university	Medical University of Vienna	automated	https://karriere.meduniwien.ac.at/bewerbung/offene-stellen/	Read by the 'muw' source.
+public university	Medical University of Graz	automated	https://www.medunigraz.at/en/job-openings/	Read by the 'mug' source.
+public university	Medical University of Innsbruck	automated	https://i-med.onboard.org/de/career	Read by the 'imed' source.
+public university	mdw – University of Music and Performing Arts Vienna	automated	https://www.mdw.ac.at/bewerbungsportal/	Read by the 'mdw' source.
+public university	University of Arts Linz	automated	https://www.kunstuni-linz.at/aktuelles/jobs	Read by the 'ufg' source.
+public university	TU Wien	automated	https://jobs.tuwien.ac.at/Jobs	Read by the 'tuwien' source.
+public university	BOKU University	partial	https://boku.ac.at/pers/interne-jobboerse	Read by the 'boku' source. Calls are PDF files and need pdftotext for their text.
+public university	Montanuniversität Leoben	partial	https://www.unileoben.ac.at/jobs/	The 'leoben' source lists the calls, but the PDF host does not allow automated reading. Possible PhD posts are reported for a manual check.
+public university	University of Veterinary Medicine Vienna	manual	https://www.vetmeduni.ac.at/	No readable vacancy list found. Open it in a browser.
+public university	University of Klagenfurt	manual	https://jobs.aau.at/	Answers automated readers with a security check. Open it in a browser.
+public university	University of Salzburg	manual	https://www.plus.ac.at/karriere/	The job portal only opens in a browser.
+public university	University of Graz	manual	https://jobs.uni-graz.at/	No readable vacancy list found. Open it in a browser.
+public university	Johannes Kepler University Linz	manual	https://www.jku.at/	The job exchange needs a form request. Open it in a browser.
+public university	University of Applied Arts Vienna	manual	https://www.dieangewandte.at/jobs	No readable vacancy list found. Open it in a browser.
+public university	Academy of Fine Arts Vienna	manual	https://www.akbild.ac.at/de/universitaet/offene-stellen/aktuelle-jobs	Not read. No PhD position was listed in December 2026.
+public university	Mozarteum University	manual	https://www.moz.ac.at/	No readable vacancy list found. Open it in a browser.
+public university	University of Music and Performing Arts Graz	manual	https://www.kug.ac.at/	Calls are part of the official gazette in PDF. No PhD position was listed in December 2026.
+public university	Graz University of Technology	manual	https://www.tugraz.at/	The interface behind the list is excluded in robots.txt. Open it in a browser.
+public university	IT:U Interdisciplinary Transformation University Austria	manual	https://it-u.at/en/	No readable vacancy list found. Its doctoral school admits by call.
+public university	University for Continuing Education Krems	manual	https://www.donau-uni.ac.at/	Refuses automated readers. Open it in a browser.
+private university	Central European University (CEU)	automated	https://careers.ceu.edu/sitemal.xml	Read by the 'ceu' source.
+private university	Karl Landsteiner University of Health Sciences	automated	https://www.kl.ac.at/de/universitaet/karriere-der-klu/wissenschaftliche-stellen-lehre-und-forschung	Read by the 'klu' source.
+private university	Sigmund Freud University	manual	https://sfu.onboard.org/jobs	Not read. The list was empty in December 2026.
+private university	Music and Arts University of the City of Vienna	manual	https://studyinaustria.at/en/study/institutions/private-universities	Not checked one by one.
+private university	Modul University Vienna	manual	https://studyinaustria.at/en/study/institutions/private-universities	Not checked one by one.
+private university	Webster Vienna Private University	manual	https://studyinaustria.at/en/study/institutions/private-universities	Not checked one by one.
+private university	Jam Music Lab Private University	manual	https://studyinaustria.at/en/study/institutions/private-universities	Not checked one by one.
+private university	Danube Private University	manual	https://studyinaustria.at/en/study/institutions/private-universities	Not checked one by one.
+private university	New Design University	manual	https://studyinaustria.at/en/study/institutions/private-universities	Not checked one by one.
+private university	Bertha von Suttner Private University	manual	https://studyinaustria.at/en/study/institutions/private-universities	Not checked one by one.
+private university	Paracelsus Medical University	manual	https://studyinaustria.at/en/study/institutions/private-universities	Not checked one by one.
+private university	Seeburg Castle University	manual	https://studyinaustria.at/en/study/institutions/private-universities	Not checked one by one.
+private university	UMIT TIROL	manual	https://studyinaustria.at/en/study/institutions/private-universities	Not checked one by one.
+private university	Catholic Private University Linz	manual	https://studyinaustria.at/en/study/institutions/private-universities	Not checked one by one.
+private university	Anton Bruckner Private University	manual	https://studyinaustria.at/en/study/institutions/private-universities	Not checked one by one.
+private university	Gustav Mahler Private University for Music	manual	https://studyinaustria.at/en/study/institutions/private-universities	Not checked one by one.
+private university	Stella Vorarlberg Private University College for Music	manual	https://studyinaustria.at/en/study/institutions/private-universities	Not checked one by one.
+private university	Charlotte Fresenius Private University	manual	https://studyinaustria.at/en/study/institutions/private-universities	Not checked one by one.
+private university	Joseph Haydn Private University	manual	https://studyinaustria.at/en/study/institutions/private-universities	Not checked one by one.
+university of applied sciences	FHWien der WKW	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	UAS Technikum Wien	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	UAS BFI Vienna	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	Hochschule Campus Wien	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	Lauder Business School	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	IMC Krems	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	UAS St. Pölten	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	UAS Wiener Neustadt	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	University of Applied Military Sciences	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	FERNFH	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	UAS Burgenland	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	UAS for Health Professions Upper Austria	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	UAS Upper Austria	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	FH JOANNEUM	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	Campus 02	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	Salzburg UAS	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	Carinthia UAS	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	MCI	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	Health UAS Tyrol	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	Kufstein UAS	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+university of applied sciences	Vorarlberg UAS	out of scope	https://studyinaustria.at/en/study/institutions/university-of-applied-sciences	Doctorates are awarded by a partner university. Not checked one by one.
+teacher education	PH Kärnten	out of scope	https://studyinaustria.at/en/study/institutions/university-colleges-of-teacher-education	Not checked one by one.
+teacher education	PH Niederösterreich	out of scope	https://studyinaustria.at/en/study/institutions/university-colleges-of-teacher-education	Not checked one by one.
+teacher education	PH Oberösterreich	out of scope	https://studyinaustria.at/en/study/institutions/university-colleges-of-teacher-education	Not checked one by one.
+teacher education	PH Salzburg	out of scope	https://studyinaustria.at/en/study/institutions/university-colleges-of-teacher-education	Not checked one by one.
+teacher education	PH Steiermark	out of scope	https://studyinaustria.at/en/study/institutions/university-colleges-of-teacher-education	Not checked one by one.
+teacher education	PH Tirol	out of scope	https://studyinaustria.at/en/study/institutions/university-colleges-of-teacher-education	Not checked one by one.
+teacher education	PH Vorarlberg	out of scope	https://studyinaustria.at/en/study/institutions/university-colleges-of-teacher-education	Not checked one by one.
+teacher education	PH Wien	out of scope	https://studyinaustria.at/en/study/institutions/university-colleges-of-teacher-education	Not checked one by one.
+teacher education	Hochschule für Agrar- und Umweltpädagogik	out of scope	https://studyinaustria.at/en/study/institutions/university-colleges-of-teacher-education	Not checked one by one.
+teacher education	Private PH Burgenland	out of scope	https://studyinaustria.at/en/study/institutions/university-colleges-of-teacher-education	Not checked one by one.
+teacher education	Private PH Augustinum	out of scope	https://studyinaustria.at/en/study/institutions/university-colleges-of-teacher-education	Not checked one by one.
+teacher education	Private PH der Diözese Linz	out of scope	https://studyinaustria.at/en/study/institutions/university-colleges-of-teacher-education	Not checked one by one.
+teacher education	Kirchliche PH Edith Stein	out of scope	https://studyinaustria.at/en/study/institutions/university-colleges-of-teacher-education	Not checked one by one.
+teacher education	Kirchliche PH Wien/Niederösterreich	out of scope	https://studyinaustria.at/en/study/institutions/university-colleges-of-teacher-education	Not checked one by one.
+research institute	AIT Austrian Institute of Technology	automated	https://jobs.ait.ac.at/Jobs	Read by the 'ait' source.
+research institute	Silicon Austria Labs	automated	https://career.silicon-austria-labs.com/	Read by the 'sal' source.
+research institute	JOANNEUM RESEARCH	automated	https://www.joanneum.at/karriere/stellenmarkt-uebersicht/	Read by the 'joanneum' source.
+research institute	Max Perutz Labs	automated	https://www.maxperutzlabs.ac.at/news/open-positions	Read by the 'perutz' source.
+research institute	Institute of Science and Technology Austria (ISTA)	manual	https://phd.pages.ist.ac.at/	No single positions. Admission runs once a year through the graduate school; the 2027 call closes on 8 January 2027.
+research institute	Austrian Academy of Sciences (OeAW, GMI, IMBA)	manual	https://www.oeaw.ac.at/	No readable vacancy list found. Open it in a browser.
+research institute	Research Institute of Molecular Pathology (IMP)	manual	https://www.imp.ac.at/	The vacancy list redirects to a recruiting system that needs a browser.
+research institute	CeMM	manual	https://cemm.at/phd-program	PhD students are admitted through a yearly call.
+research institute	IIASA	manual	https://iiasa.ac.at/	No readable vacancy list found. Open it in a browser.

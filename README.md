@@ -449,12 +449,13 @@ readers, so both need a browser. PhD positions at applied sciences and teacher e
 institutions generally run with a partner university that awards the degree.
 Research institutes and hospitals were added by hand and are not a complete list.
 
-### Norway
+### Norway and Austria
 
-This country uses the same command, options and evidence rules as the Swiss sync.
+These countries use the same command, options and evidence rules as the Swiss sync.
 
 ```bash
 ./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region no
+./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region at --employer tuwien
 ./.venv/bin/python ai_phd_search.py --data-dir /path/to/data list --region no --urgent
 ```
 
@@ -465,6 +466,12 @@ This country uses the same command, options and evidence rules as the Swiss sync
   It limits requests and may answer HTTP 429; the run then reports `nav: failed`.
   Jobbnorge keeps the text of closed ads, so an ad that leaves its list is shown as
   unconfirmed, not as removed.
+- **Austria** (`at`, [audit](at-institution-coverage.tsv) after the
+  [OeAD list](https://studyinaustria.at/en/study/institutions)). Each employer's own site is
+  read. Most posts are "University Assistant (prae doc)", so the institute is added to the
+  title. German and English copies of one Vienna post are joined by its job number. BOKU and
+  Leoben publish PDF files: possible PhD posts among them are reported for a manual check.
+  Several universities, among them Graz, TU Graz, Linz, Salzburg and Klagenfurt, need a browser.
 
 ### Personal matching and digest
 
