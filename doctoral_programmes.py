@@ -10,7 +10,9 @@ import functools
 import io
 import re
 import sys
+import urllib.error
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urljoin
 
@@ -25,6 +27,16 @@ FOLDER = Path(__file__).resolve().parent
 BERKELEY = "https://grad.berkeley.edu/admissions/choosing-your-program/list/"
 YALE = "https://gsas.yale.edu/programs-of-study"
 DUKE = "https://gradschool.duke.edu/admissions/application-deadlines"
+AUSTIN = "https://graduate.utexas.edu/degrees-programs"
+WISCONSIN = "https://guide.wisc.edu/graduate/"
+RUTGERS = "https://grad.rutgers.edu/academics/graduate-programs"
+PURDUE = "https://www.purdue.edu/academics/ogsps/program-search/"
+CASE = "https://case.edu/gradstudies/prospective-students/deadlines"
+WATERLOO = "https://uwaterloo.ca/future-graduate-students/programs"
+MCMASTER = "https://gs.mcmaster.ca/programs/"
+CONCORDIA = "https://www.concordia.ca/academics/graduate.html"
+CARLETON = "https://graduate.carleton.ca/programs/doctoral-programs/"
+MEMORIAL = "https://www.mun.ca/become/graduate/apply-to-memorial/application-deadlines/"
 UBC = "https://www.grad.ubc.ca/prospective-students/graduate-degree-programs"
 KAUST = "https://www.kaust.edu.sa/en/study/applying-to-kaust"
 
@@ -47,7 +59,33 @@ def _soup(read, url):
 
 
 def _words(tag):
-    return " ".join(tag.get_text(" ", strip=True).split())
+    return " ".join(tag.get_text(" ", strip=True).replace("\u200b", "").split())
+
+
+_DAY = r"(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\b\.?,? ?\d{1,2}(?:st|nd|rd|th)?\b(?:, ?20\d\d)?"
+
+
+def _season_date(text, today):
+    """First day named in the text; without a year it belongs to the current admission season for an autumn start."""
+    found = re.search(r"([A-Z][a-z]{2})[a-z]*\.?,? ?(\d{1,2})(?:[a-z]{2})?(?:, ?(20\d\d))?", found[0]) if (found := re.search(_DAY, text)) else None
+    if not found:
+        return ""
+    month = datetime.datetime.strptime(found[1], "%b").month
+    try:
+        return datetime.date(int(found[3] or today.year - (today.month < 7) + (month < 9)), month, int(found[2])).isoformat()
+    except ValueError:
+        return ""
+
+
+def _pages(read, links):
+    """(name, address, page) of every programme; a page that is gone gives an empty one."""
+    for url, name in links.items():
+        try:
+            yield name, url, _soup(read, url)
+        except urllib.error.HTTPError as error:
+            if error.code not in (404, 410):
+                raise
+            yield name, url, BeautifulSoup("", "html.parser")
 
 
 def field_names(path):
@@ -77,16 +115,11 @@ def berkeley_programmes(read):
 
 
 def yale_programmes(read, today):
-    """Yale names day and month only; the year follows from the admission season, which starts in autumn."""
-    autumn = today.year - (today.month < 7)
     for item in _soup(read, YALE).select("li.program-listing__item"):
-        link, day = item.select_one("a.arrow-link"), " ".join(map(_words, item.select(".date")))
-        if "Doctor of Philosophy" not in _words(item):
-            continue
-        month = re.search(r"(?:PhD - |^)([A-Z][a-z]+ \d{1,2})", day)
-        year = autumn + (not re.match(r"Sep|Oct|Nov|Dec", month[1])) if month else ""
-        yield _row("us", "Yale University", _words(link), city="New Haven, CT", url=urljoin(YALE, link["href"]), source="Yale",
-                   deadline=text_deadline(f"closing date {month[1]}, {year}") or "" if month else "")
+        link, days = item.select_one("a.arrow-link"), " ".join(map(_words, item.select(".date")))
+        if "Doctor of Philosophy" in _words(item):
+            yield _row("us", "Yale University", _words(link), city="New Haven, CT", url=urljoin(YALE, link["href"]), source="Yale",
+                       deadline=_season_date(days.partition("PhD - ")[2] or days, today))
 
 
 def duke_programmes(read):
@@ -98,6 +131,127 @@ def duke_programmes(read):
             day = re.match(r"(\d\d)/(\d\d)/(20\d\d)", _words(closing))
             if day:  # A programme without a date does not admit students this year.
                 yield _row("us", "Duke University", _words(name), city="Durham, NC", url=DUKE, source="Duke", deadline=f"{day[3]}-{day[1]}-{day[2]}")
+
+
+def austin_programmes(read, today):
+    for row in _soup(read, AUSTIN).select("tr"):
+        cells = row.select("td")
+        if len(cells) < 6 or "Ph.D." not in _words(cells[4]) or "not accepting" in _words(cells[5]):
+            continue
+        days, link = _words(cells[5]).partition("Spring:")[0], cells[0].a
+        final = re.search(rf"({_DAY}) \(final", days)
+        yield _row("us", "The University of Texas at Austin", re.sub(r"\s*\(\d+\)$", "", _words(cells[0])), city="Austin, TX", source="UT Austin",
+                   url=urljoin(AUSTIN, link["href"]) if link else AUSTIN, deadline=_season_date(final[1] if final else days, today))
+
+
+def wisconsin_programmes(read, today):
+    links = {urljoin(WISCONSIN, link["href"]): _words(link.h3).removesuffix(", PhD")
+             for link in _soup(read, WISCONSIN).select("li a[href]") if link.h3 and _words(link.h3).endswith(", PhD")}
+    for name, url, page in _pages(read, links):
+        day = next((_words(row) for row in page.select("tr") if _words(row).startswith("Fall Deadline")), "")
+        yield _row("us", "University of Wisconsin-Madison", name, city="Madison, WI", url=url, source="UW-Madison", deadline=_season_date(day, today))
+
+
+def rutgers_programmes(read, today):
+    links = {}
+    for number in range(20):
+        found = {urljoin(RUTGERS, link["href"]): _words(link) for link in _soup(read, f"{RUTGERS}?page=%2C%2C{number}").select("a[href*='/academics/programs/']")
+                 if _words(link)}
+        if found.keys() <= links.keys():
+            break
+        links |= found
+    for name, url, page in _pages(read, links):
+        rows = [[_words(cell) for cell in row.select("td")] for row in page.select("tr")]
+        if row := next((row for row in rows if len(row) > 2 and row[0].startswith("Ph.D")), None):
+            yield _row("us", "Rutgers University-New Brunswick", name, city="New Brunswick, NJ", url=url, source="Rutgers", deadline=_season_date(row[2], today))
+
+
+def purdue_programmes(read, today):
+    links = {}
+    for card in _soup(read, PURDUE).select("div.program-card"):
+        link = card.find("a", string=re.compile("Admission Requirements"))
+        kinds = card["data-category"].split()
+        if link and "doctoral" in kinds and "west-lafayette" in kinds and "residential" in kinds:
+            links[urljoin(PURDUE, link["href"])] = _words(card.h2)
+    for name, url, page in _pages(read, links):
+        rows = [[_words(cell) for cell in row.select("td, th")] for row in page.select("tr")]
+        starts = [index for index, row in enumerate(rows) if "Fall" in row] or [len(rows)]
+        fall = rows[starts[0]].index("Fall") if starts[0] < len(rows) else 0
+        rows = [row for row in rows[starts[0] + 1:starts[1] if len(starts) > 1 else None] if len(row) > fall and re.search(_DAY, row[fall])]
+        wanted = [row for word in ("International", "PhD", "Doctor") for row in rows if word in " ".join(row)] or rows[:len(rows) == 1]
+        row = wanted[0] if wanted else None
+        yield _row("us", "Purdue University-Main Campus", name, city="West Lafayette, IN", url=url, source="Purdue",
+                   deadline=_season_date(row[fall], today) if row else "")
+
+
+def case_programmes(read):
+    """The last closing date for the PhD in autumn; an earlier priority date is not kept."""
+    for row in _soup(read, CASE).select("tr"):
+        cells = [_words(cell) for cell in row.select("td")]
+        if len(cells) < 2 or "PhD" not in cells[0]:
+            continue
+        label, days = "", []
+        for text, day in re.findall(r"(.*?)((?:[A-Z][a-z]+) ?\d{1,2}, 20\d\d)", cells[1]):
+            label = text if re.search(r"\b(?:M[A-Z]+|PhD|CBM)\b", text) else label
+            if not label or "PhD" in label:
+                days.append(text_deadline(f"closing date {day}") or "")
+        if days:
+            yield _row("us", "Case Western Reserve University", cells[0].partition(" (")[0], city="Cleveland, OH", url=CASE, source="Case Western", deadline=max(days))
+
+
+def waterloo_programmes(read, today):
+    links = {}
+    for link in _soup(read, WATERLOO).select("a[href]"):
+        if name := re.fullmatch(r"(.+) - Doctor of Philosophy \(PhD\)", _words(link)):
+            links[urljoin(WATERLOO, link["href"])] = name[1]
+    for name, url, page in _pages(read, links):
+        day = re.search(rf"({_DAY}) ?\(for admission in September", _words(page))
+        yield _row("ca", "University of Waterloo", name, city="Ontario", url=url, source="Waterloo", deadline=_season_date(day[1], today) if day else "")
+
+
+def mcmaster_programmes(read, today):
+    links = {urljoin(MCMASTER, link["href"]).partition("#")[0]: "" for link in _soup(read, MCMASTER).select("a[href*='/program/']")}
+    for _, url, page in _pages(read, links):
+        for card in page.select("div.card"):
+            name = re.fullmatch(r"(.+) \(Ph\.?D\.?\)", _words(card.h3)) if card.h3 else None
+            if name:
+                term = next((_words(term.find_next("dd")) for term in card.select("dt") if _words(term) == "Typical Deadline"), "")
+                term = term.partition("September admission")[2] or term
+                yield _row("ca", "McMaster University", name[1], city="Ontario", url=url, source="McMaster",
+                           deadline=_season_date(term.partition("International")[2] or term, today))
+
+
+def concordia_programmes(read, today):
+    links = {}
+    for link in _soup(read, CONCORDIA).select("a[href*='/academics/graduate/']"):
+        if name := re.fullmatch(r"(.+) \(PhD\)", _words(link)):
+            links[urljoin(CONCORDIA, link["href"])] = name[1]
+    for name, url, page in _pages(read, links):
+        fall = re.search(r"Application deadlines FALL (.*?)(?:WINTER|SUMMER|Priority)", _words(page))
+        day = re.search(rf"({_DAY}) \(U\.S\. and international\)", fall[1]) if fall else None
+        yield _row("ca", "Concordia University", name, city="Quebec", url=url, source="Concordia",
+                   deadline=_season_date(day[1] if day else fall[1], today) if fall else "")
+
+
+def carleton_programmes(read, today):
+    links = {urljoin(CARLETON, link["href"]): _words(link) for link in _soup(read, CARLETON).select("a[href*='-doctoral-programs/']") if _words(link)}
+    for name, url, page in _pages(read, links):
+        day = re.search(rf"Application Deadline: (?:International: )?({_DAY})", _words(page))
+        yield _row("ca", "Carleton University", name, city="Ontario", url=url, source="Carleton", deadline=_season_date(day[1], today) if day else "")
+
+
+def memorial_programmes(read, today):
+    """Rows for an autumn start only; dates for Canadians and paused programmes are left out."""
+    seen = set()
+    for row in _soup(read, MEMORIAL).select("tr"):
+        cells = [_words(cell) for cell in row.select("td")]
+        if len(cells) < 3 or "PhD" not in cells[0] or "Fall" not in cells[2] or re.search(r"\(Canadian|paused|numbered", " ".join(cells)):
+            continue
+        name = re.sub(r"\s*\((?:[^()]|\([^()]*\))*\)", "", cells[0]).partition("*")[0].strip()
+        if name not in seen:
+            seen.add(name)
+            yield _row("ca", "Memorial University of Newfoundland", name, city="Newfoundland and Labrador", url=MEMORIAL, source="Memorial",
+                       deadline=_season_date(cells[1], today))
 
 
 def ca_programmes(table):
@@ -191,12 +345,41 @@ def write(region, rows):
     return len(rows), len({row["institution"] for row in rows})
 
 
+def _university(region, source, rows):
+    """Rows of one university; what its site did not deliver this time stays as it was in the last list."""
+    found, problem = [], ""
+    try:
+        found.extend(rows)
+        problem = "" if found else "no programmes found"
+    except (OSError, ValueError) as error:
+        problem = str(error)
+    if not problem:
+        return found, ""
+    read = {(row["url"], row["field"]) for row in found}
+    known = load(region) if (FOLDER / f"{region}-doctoral-programmes.tsv").exists() else ()
+    kept = [row for row in known if row["source"] == source and (row["url"], row["field"]) not in read]
+    return found + kept, f"{source}: {problem}; {len(found)} rows read, {len(kept)} earlier rows kept"
+
+
 def main(region, *files):
-    read = PublicReader(min_interval=1)
-    builders = {"us": lambda: [*us_programmes(*files), *berkeley_programmes(read), *yale_programmes(read, datetime.date.today()), *duke_programmes(read)], "ca": lambda: [*ca_programmes(*files), *ubc_programmes(read)],
-                "ae": lambda: ae_programmes(*files), "qa": lambda: qa_programmes(read), "sa": lambda: sa_programmes(read)}
-    print("%d programmes at %d institutions" % write(region, list(builders[region]())))
+    today = datetime.date.today()
+    read = functools.partial(PublicReader, min_interval=1)
+    registers = {"us": us_programmes, "ca": ca_programmes, "ae": ae_programmes}
+    universities = {
+        "us": {"UC Berkeley": berkeley_programmes(read()), "Yale": yale_programmes(read(), today), "Duke": duke_programmes(read()),
+               "UT Austin": austin_programmes(read(), today), "UW-Madison": wisconsin_programmes(read(), today),
+               "Rutgers": rutgers_programmes(read(), today), "Purdue": purdue_programmes(PublicReader(min_interval=3), today), "Case Western": case_programmes(read())},
+        "ca": {"UBC": ubc_programmes(read()), "Waterloo": waterloo_programmes(read(), today), "McMaster": mcmaster_programmes(read(), today),
+               "Concordia": concordia_programmes(read(), today), "Carleton": carleton_programmes(read(), today), "Memorial": memorial_programmes(read(), today)},
+        "qa": {"HBKU": qa_programmes(read())}, "sa": {"KAUST": sa_programmes(read())}}.get(region, {})
+    rows = list(registers[region](*files)) if region in registers else []
+    with ThreadPoolExecutor(8) as pool:
+        results = list(pool.map(lambda item: _university(region, *item), universities.items()))
+    problems = [problem for _, problem in results if problem]
+    print("%d programmes at %d institutions" % write(region, rows + [row for found, _ in results for row in found]))
+    print(*problems, sep="\n", end="\n" if problems else "")
+    return bool(problems)
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    sys.exit(main(*sys.argv[1:]))

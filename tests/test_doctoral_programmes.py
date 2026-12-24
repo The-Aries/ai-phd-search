@@ -85,6 +85,90 @@ class ClosingDateTest(unittest.TestCase):
         self.assertEqual([(row["field"], row["deadline"]) for row in dp.duke_programmes(lambda url: page)], [("Physics", "2099-01-05")])
 
 
+class UniversityPagesTest(unittest.TestCase):
+    today = datetime.date(2098, 12, 24)
+
+    def dates(self, rows):
+        return [(row["field"], row["deadline"]) for row in rows]
+
+    def test_season_dates(self):
+        for text, day in {"January, 10": "2099-01-10", "Fall only; Dec. 21": "2098-12-21", "February 1st": "2099-02-01", "Sept. 1": "2098-09-01",
+                          "May 1": "2099-05-01", "March 5, 2097": "2097-03-05", "Rolling": "", "marching 12": "", "February 30": ""}.items():
+            self.assertEqual(dp._season_date(text, self.today), day, text)
+
+    def test_austin_prefers_the_final_autumn_date(self):
+        row = "<tr><td><a href='https://x.edu/'>{} (612900)</a></td><td></td><td></td><td></td><td>{}</td><td>{}</td></tr>"
+        page = "<table>" + "".join(row.format(*cells) for cells in (
+            ("Astronomy", "M.A., Ph.D.", "Fall only; Dec. 1 (priority deadline), Jan. 2 (final deadline)"), ("Law", "Ph.D.", "Fall: Dec. 3; Spring: Oct. 1"),
+            ("Art", "M.F.A.", "Fall only; Dec. 1"), ("Music", "Ph.D.", "Currently not accepting applications"))) + "</table>"
+        self.assertEqual(self.dates(dp.austin_programmes(lambda url: page, self.today)), [("Astronomy", "2099-01-02"), ("Law", "2098-12-03")])
+
+    def test_wisconsin_reads_each_programme(self):
+        listing = "<li><a href='/graduate/x/law-phd/'><h3>Law, PhD</h3></a></li><li><a href='/graduate/x/law-ma/'><h3>Law, MA</h3></a></li>"
+        ad = "<table><tr><td>Fall Deadline</td><td>December 15</td></tr><tr><td>Spring Deadline</td><td>October 1</td></tr></table>"
+        self.assertEqual(self.dates(dp.wisconsin_programmes(lambda url: listing if url == dp.WISCONSIN else ad, self.today)), [("Law", "2098-12-15")])
+
+    def test_rutgers_reads_every_directory_page_and_skips_masters(self):
+        def read(url):
+            if url.startswith(dp.RUTGERS):
+                return "<a href='/academics/programs/{0}'>{0}</a>".format({"0": "Law", "1": "Art"}.get(url[-1], "Art"))
+            row = "<tr><td>{}</td><td>May, 1</td><td>December, 15</td></tr>"
+            return "<table>" + row.format("Ph.D." if url.endswith("Law") else "MA") + "</table>"
+        self.assertEqual(self.dates(dp.rutgers_programmes(read, self.today)), [("Law", "2098-12-15")])
+
+    def test_purdue_uses_international_row_and_campus(self):
+        card = "<div class='program-card' data-category='{}'><h2>{}</h2><a href='/{}'> Admission Requirements </a></div>"
+        listing = card.format("residential doctoral west-lafayette", "Physics", "p") + card.format("residential masters west-lafayette", "Art", "a")
+        ad = ("<table><tr><td></td><td>Fall</td><td>Spring</td></tr><tr><td>U.S. Citizen</td><td>May 1</td><td>Rolling</td></tr>"
+              "<tr><td>International</td><td>January 5</td><td>June 1</td></tr></table>")
+        by_degree = ("<table><tr><td>Residential</td></tr><tr><td>Program</td><td>Fall</td></tr><tr><td>Prof. MS</td><td>April 15</td></tr><tr><td>PhD</td><td>December 1*</td></tr>"
+                     "<tr><td>Online</td></tr><tr><td>Program</td><td>Fall</td></tr><tr><td>PhD</td><td>August 1</td></tr></table>")
+        unclear = "<table><tr><td>Fall</td></tr><tr><td>May 1</td></tr><tr><td>June 1</td></tr></table>"
+        for page, day in ((ad, "2099-01-05"), (by_degree, "2098-12-01"), (unclear, ""), ("", "")):
+            self.assertEqual(self.dates(dp.purdue_programmes(lambda url: listing if url == dp.PURDUE else page, self.today)), [("Physics", day)])
+
+    def test_case_western_ignores_masters_dates(self):
+        row = "<tr><td>{}</td><td>{}</td></tr>"
+        page = "<table>" + "".join(row.format(*cells) for cells in (
+            ("Anthropology ( MA ) ( PhD )", "MA - August 2, 2099 PhD - January 8, 2099 CBM * - August 2, 2099"),
+            ("Engineering ( MS ) ( PhD )", "MS - July 15, 2099 PhD Priority - December 15, 2098. Final - March 5, 2099 CBM * - July 15, 2099"),
+            ("Musicology ( PhD )", "December 15, 2098"), ("Astronomy ( PhD )", "[NOT ACCEPTING 2099 APPLICATIONS]"))) + "</table>"
+        self.assertEqual(self.dates(dp.case_programmes(lambda url: page)),
+                         [("Anthropology", "2099-01-08"), ("Engineering", "2099-03-05"), ("Musicology", "2098-12-15")])
+
+    def test_canadian_pages_use_autumn_and_international_dates(self):
+        link = "<a href='{}'>{}</a>"
+        cases = (
+            (dp.waterloo_programmes, dp.WATERLOO, link.format("/p", "Law - Doctor of Philosophy (PhD)"),
+             "<li>June 1 (for admission in January)</li><li>December 1 (for admission in September of the following year)</li>", "2098-12-01"),
+            (dp.concordia_programmes, dp.CONCORDIA, link.format("/academics/graduate/law-phd.html", "Law (PhD)"),
+             "Application deadlines FALL February 1 (Canadian resident) January 15 (U.S. and international) WINTER June 1", "2099-01-15"),
+            (dp.carleton_programmes, dp.CARLETON, link.format("/program/law-doctoral-programs/", "Law"), "Application Deadline: International: January 20; Domestic: May 1 Length: 4 years", "2099-01-20"),
+            (dp.mcmaster_programmes, dp.MCMASTER, link.format("/program/law/#program-details", "Program Details"),
+             "<div class='card'><h3>Law (MA)</h3><dl><dt>Typical Deadline</dt><dd>May 1</dd></dl></div><div class='card'><h3>Law (PhD)</h3><dl><dt>Typical Deadline</dt>"
+             "<dd>January admission Domestic - September 30 International - August 15 September admission Domestic - March 1 International - February 2</dd></dl></div>", "2099-02-02"))
+        for reader, directory, listing, ad, day in cases:
+            with self.subTest(reader.__name__):
+                self.assertEqual(self.dates(reader(lambda url: listing if url == directory else ad, self.today)), [("Law", day)])
+
+    def test_memorial_leaves_out_other_terms(self):
+        row = "<tr><td>{}</td><td>{}</td><td>{}</td></tr>"
+        page = "<table>" + "".join(row.format(*cells) for cells in (
+            ("Folklore (MA, MA (co-op), PhD)", "January 15", "Fall"), ("Fisheries (PhD)", "January 15", "Spring"), ("Chemistry (PhD)", "March 1 (Canadian)", "Fall"),
+            ("Theory (PhD)", "No Set Deadline", "Fall, Winter"), ("Data (MDSc)", "January 15", "Fall"))) + "</table>"
+        self.assertEqual(self.dates(dp.memorial_programmes(lambda url: page, self.today)), [("Folklore", "2099-01-15"), ("Theory", "")])
+
+    def test_unreadable_university_keeps_its_rows_and_is_reported(self):
+        def blocked():
+            yield new
+            raise OSError("HTTP Error 403")
+        new = dp._row("us", "Yale University", "Art", deadline="2099-01-01", source="Yale")
+        old = (dp._row("us", "Yale University", "Law", source="Yale"), dp._row("us", "Yale University", "Art", source="Yale"), dp._row("us", "X", "Law", source="IPEDS"))
+        with patch.object(dp, "load", return_value=old):
+            rows, problem = dp._university("us", "Yale", blocked())
+        self.assertEqual((rows, problem), ([new, old[0]], "Yale: HTTP Error 403; 1 rows read, 1 earlier rows kept"))
+
+
 class SearchTest(unittest.TestCase):
     rows = tuple(dp._row("ca", school, field, degrees=degrees, deadline=day) for school, field, degrees, day in (
         ("X", "Robotics Engineering", "3", ""), ("Y", "Robotics Engineering", "9", ""), ("Z", "Law", "1", "2000-01-01"), ("X", "Law", "", "2999-01-01")))

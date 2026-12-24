@@ -533,8 +533,8 @@ programmes in **all fields**:
 
 | Region | Source of the list | Closing dates |
 |---|---|---|
-| `us` | [IPEDS](https://nces.ed.gov/ipeds/datacenter/), research doctorates awarded in 2024 | Berkeley, Yale and Duke |
-| `ca` | [Statistics Canada, table 37-10-0278](https://www150.statcan.gc.ca/n1/tbl/csv/37100278-eng.zip), 2024 | University of British Columbia |
+| `us` | [IPEDS](https://nces.ed.gov/ipeds/datacenter/), research doctorates awarded in 2024 | Berkeley, Case Western, Duke, Purdue, Rutgers, UT Austin, Wisconsin-Madison and Yale |
+| `ca` | [Statistics Canada, table 37-10-0278](https://www150.statcan.gc.ca/n1/tbl/csv/37100278-eng.zip), 2024 | British Columbia, Carleton, Concordia, McMaster, Memorial and Waterloo |
 | `ae` | [Commission for Academic Accreditation](https://www.caa.ae/Pages/Programs/All.aspx), active PhD programmes | none |
 | `qa` | Hamad Bin Khalifa University only | Hamad Bin Khalifa University |
 | `sa` | KAUST only | KAUST |
@@ -544,13 +544,16 @@ programmes in **all fields**:
 - Programmes of a university with closing dates appear twice: once under the official field name
   and once under the university's own name.
 - "Closing date not recorded" means that nobody has read it yet, not that the programme is open.
-- Yale names no year; it follows from the admission season.
+- Dates are for an autumn start and, where a university separates them, for international
+  applicants. A final date is taken before a priority date, so check funding deadlines on the page.
+- Most universities name day and month only. The year follows from the current admission season.
 - The lists say nothing about funding, except for the University of British Columbia. The US list
   includes universities that teach mostly online, such as Liberty and Walden.
-- Israel is not covered: the public list of its Council for Higher Education ends at the master's
-  degree. Qatar University and the other Saudi universities are not covered either.
+- Purdue is incomplete: its site closes the connection after a few pages, so only 7 programmes were read.
+- Qatar University and the other Saudi universities are not covered.
 
 `python doctoral_programmes.py REGION [FILE ...]` writes a list again from the downloaded register.
+If a university cannot be read completely, its earlier rows stay, the problem is printed and the exit code is 1.
 
 ### Personal matching and digest
 
