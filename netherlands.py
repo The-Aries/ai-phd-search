@@ -127,6 +127,7 @@ def parse_vacancy(row):
         raise ValueError("invalid active vacancy identity")
     return {
         "job_id": link[0], "source": SOURCE, "url": link[1], "title": title.strip(),
+        "_posted": local_date(row.get("start_date")),
         "_organisation": row.get("organisation"), "_language": row.get("language_code"),
         "location": row.get("city") or "", "deadline": local_date(row.get("end_date")),
         "description": row.get("excerpt") or "", "needs_full_description": True,

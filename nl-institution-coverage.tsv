@@ -44,7 +44,7 @@ institution_id	group	institution	status	entry_url	reason
 21PG	funded_research_university	Technische Universiteit Eindhoven	automated	https://tue.varbi.com/en/	Configured employer source.
 21QO	funded_research_university	Theologische Universiteit Apeldoorn	manual	https://www.tua.nl/nl/vacatures	Official careers page inspected. No explicit public PhD listing was seen in the HTML snapshot. Rechecked 2026-12-24. A 2024 two-position announcement is archived. Its deadline was 1 May 2024.
 25AV	funded_research_university	Theologische Universiteit van de Nederlandse Gereformeerde Kerken	explicit_empty	https://tuu.nl/over-ons/vacatures/	Dutch vacancy page explicitly reported no current vacancies.
-21PN	funded_research_university	Tilburg University	platform_only	https://www.tilburguniversity.edu/about/working/vacancies	Vacancy list needs JavaScript. Public PhD advertisements are also visible on AcademicTransfer.
+21PN	funded_research_university	Tilburg University	platform_only	https://www.tilburguniversity.edu/about/working/vacancies	The official job portal linked here excludes automated access via robots.txt. The university also directs applicants to AcademicTransfer. Rechecked 2026-12-24.
 27YA	funded_research_university	transnationale Universiteit Limburg	shared_board	https://vacancies.maastrichtuniversity.nl/	No distinct vacancy feed identified. Check Maastricht University and Hasselt for joint projects based in the Netherlands.
 21PB	funded_research_university	Universiteit Leiden	automated	https://careers.universiteitleiden.nl/sitemal.xml	Configured employer source.
 21PJ	funded_research_university	Universiteit Maastricht	automated	https://vacancies.maastrichtuniversity.nl/sitemal.xml	Configured employer source.

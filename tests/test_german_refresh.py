@@ -184,6 +184,34 @@ class GermanLifecycleTests(unittest.TestCase):
             app.command_list(region="de", **opts)
         return out.getvalue()
 
+    def test_official_subject_and_date_win_without_losing_platform_link(self):
+        platform = {**VACANCY, "_listing_url": "https://akademische-jobs.de/job/test/",
+                    "_posted": "2026-12-11", "_subjects": "Computer Science"}
+        employer = {**VACANCY, "source": de.DIRECT_SOURCE, "job_id": "deuni_test",
+                    "_posted": "2026-12-10", "_subjects": "Medicine"}
+        with app.db_session() as conn:
+            app.refresh_de_jobs(conn, [employer, platform])
+        info = json.loads(self.list_de(json_output=True))["jobs"][0]["overview"]
+        self.assertEqual((info["subjects"], info["posted"]), ("Medicine", "2026-12-10"))
+        self.assertEqual(info["listing_url"], platform["_listing_url"])
+
+    def test_search_filters_german_jobs(self):
+        with app.db_session() as conn:
+            app.refresh_de_jobs(conn, [VACANCY])
+        self.assertIn(VACANCY["title"], self.list_de(search=VACANCY["title"].upper()))
+        self.assertIn("No matching jobs", self.list_de(search="nonexistent phrase"))
+
+    def test_board_cli_keeps_national_audit_and_reuses_job(self):
+        report = Path(app.DATA_DIR) / "de-coverage.json"
+        report.write_text("{}", encoding="utf-8")
+        args = ["app", "scrape", "--region", "de", "--de-source", "universities", "--de-board", "charite"]
+        job = {**VACANCY, "source": de.DIRECT_SOURCE, "job_id": "deuni_sample"}
+        with patch("sys.argv", args), patch.object(de, "selected_board", return_value=([job], {})), redirect_stdout(io.StringIO()):
+            app.main()
+            app.main()
+        self.assertEqual(len(json.loads(self.list_de(json_output=True))["jobs"]), 1)
+        self.assertEqual(report.read_text(), "{}")
+
     def test_changed_deadline_description_and_manual_application_fields(self):
         key = VACANCY["job_id"]
         with app.db_session() as conn:
@@ -282,7 +310,8 @@ class GermanLifecycleTests(unittest.TestCase):
         self.assertEqual(record["description"], check["description"])
 
     def test_json_cli_preserves_both_links_and_does_not_export_workflow_data(self):
-        row = {**VACANCY, "_listing_url": "https://akademische-jobs.de/job/one/"}
+        row = {**VACANCY, "_listing_url": "https://akademische-jobs.de/job/one/",
+               "_subjects": "Physics", "_posted": "2026-12-01"}
         with app.db_session() as conn:
             app.refresh_de_jobs(conn, [row])
             app.update_job(conn, row["job_id"], research_notes="private notes")
@@ -295,6 +324,8 @@ class GermanLifecycleTests(unittest.TestCase):
         self.assertEqual(export["schema_version"], 1)
         self.assertEqual(export["jobs"][0]["url"], row["url"])
         self.assertEqual(export["jobs"][0]["postings"][0]["url"], row["_listing_url"])
+        self.assertEqual(export["jobs"][0]["overview"]["subjects"], "Physics")
+        self.assertEqual(export["jobs"][0]["overview"]["posted"], "2026-12-01")
         self.assertNotIn("private notes", out.getvalue())
         self.assertNotIn("application sent", out.getvalue())
         self.assertEqual(Path(app.DB_PATH).stat().st_mtime_ns, before)

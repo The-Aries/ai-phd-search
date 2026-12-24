@@ -157,11 +157,37 @@ Shortlists, application statuses, research notes, timeline and manually edited
 metadata remain independent of live source results. `Germany` and `United Kingdom`
 also work as region values.
 
-**Coverage denominator.** The report counts rows in the current HRK
-Hochschulkompass download. Destatis counted 421 institutions in its winter 2025/26
-statistics. The two sources use different references and lack a reconciled
-institution-level crosswalk here.
-[Destatis higher education statistics](https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Bildung-Forschung-Kultur/Hochschulen/Tabellen/hochschulen-hochschularten.html)
+**Coverage denominator.** The HRK directory and
+[Destatis student statistics](https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Bildung-Forschung-Kultur/Hochschulen/Publikationen/_publikationen-innen-hochschulen-studierende-endg.html)
+have different reference dates and inclusion criteria. In the 2025/26 winter
+workbook, group cross-state branches in table 21311-12 by headquarters as in
+21311-24. The 421 institutions matched 387 of 392 December 2026 HRK entries
+in a name and location review, leaving 34 statistics-only and five HRK-only
+entries. This estimate is not a shared official identifier mapping.
+Doctoral rights alone do not identify all joint or industry positions.
+
+**Screening.** Run `list --region de` or add `--json` for a per-job
+`overview`. Check the title, institution, deadline and URL alongside the
+subject tags, posting date, start, term, short excerpt and industry signal.
+Posting dates may be those of the listing platform. A term can describe a
+contract rather than the time to degree. Missing fields are unknown. An
+industry phrase is a review cue, not confirmation of industrial sponsorship.
+Open the original URL where available. Use `overview.listing_url` as a
+fallback. Only `--verified-only` requires an employer-verified future or
+current deadline. The default list can include unverified links.
+
+The German section of Akademische-Jobs.de also supplies selected medical
+employers via `medical_centres`. Count these separately from HRK schools.
+Charité's public job search is checked independently via `other_boards`,
+using four doctoral search terms with pagination and explicit title checks.
+The private report stores these routes separately. A title-only check can
+miss jobs advertised under generic research staff titles.
+
+To retry just one configured employer, run
+`./.venv/bin/python ai_phd_search.py --data-dir /path/to/data scrape --region de --de-source universities --de-board charite`.
+Substitute an HRK board ID such as `283` for a configured university. This
+updates the selected postings and logs a separate source attempt. It leaves
+the national coverage snapshot and discovery queue intact.
 
 The private `de-coverage.csv` and `de-coverage.json` record doctorate rights,
 directory matches, discovered candidates, reached boards, failures and manual
@@ -279,6 +305,16 @@ public HTTP and needs no model, browser or account.
 ./.venv/bin/python ai_phd_search.py --data-dir /path/to/data list --region nl --verified-only --json
 ```
 
+Use `list --region nl` to see the employer link first and AcademicTransfer as
+a fallback. With `--json`, read `overview.preferred_url` for the same choice.
+The original `url` stays unchanged for workflow compatibility. `overview`
+also exposes the topic from the title, a short excerpt, posting date, start,
+term, employer link observation time and an industry collaboration cue.
+The posting date can be the platform publication date. A missing value is
+unknown. Date and term hints come from English and Dutch wording, and an
+extension can be conditional. Employer links can come from public feeds
+without a separate read of the page. A stored link does not prove availability.
+
 One run combines two kinds of sources:
 
 - **AcademicTransfer.** The search API behind the public website is read to the
@@ -287,6 +323,12 @@ One run combines two kinds of sources:
 - **Employer career sites.** Official job feeds, sitemaps and vacancy lists of the
   employers in `dutch_employers.py`. This finds positions that never reach
   AcademicTransfer and supplies full text and the original employer link.
+
+The public [Dutch government vacancy sitemap](https://www.werkenvoornederland.nl/sitemap-vacatures.xml)
+is an additional employer route. Use `--nl-source employers --nl-employer rijk`
+to refresh just this source. Government listings use the stated hiring
+organisation and treat “Solliciteer voor” as an exclusive date. Shortened
+titles may also match by a unique long final phrase plus employer and deadline.
 
 An employer ad joins an AcademicTransfer job when the employer and a unique title
 agree, or when the employer's text contains the opening that AcademicTransfer

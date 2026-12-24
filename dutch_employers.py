@@ -12,7 +12,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 from bs4 import BeautifulSoup
 
 import netherlands
-from german_universities import PublicReader, normalized
+from german_universities import PublicReader, contract_term, normalized
 
 SOURCE = "dutch_employer"
 MIN_FULL_TEXT = 600
@@ -28,6 +28,9 @@ MAX_AD_FAILURES = 3
 # "date" is the card's closing-date element and "days_left" the ad's countdown to its
 # closing date. "text_date" prefers the date shown on the page.
 EMPLOYERS = (
+    {"key": "rijk", "name": "Rijksoverheid", "kind": "sitemap",
+     "url": "https://www.werkenvoornederland.nl/sitemap-vacatures.xml",
+     "id": r"/vacatures/[^/]+-([A-Z0-9]+-\d{4}-\d+)", "body": "main"},
     {"key": "tudelft", "name": "Delft University of Technology (TU Delft)", "kind": "feed",
      "url": "https://careers.tudelft.nl/sitemal.xml",
      "dates": "https://careers.tudelft.nl/go/All-jobs/9021002/{}/?q=&sortColumn=referencedate&sortDirection=desc",
@@ -166,17 +169,23 @@ def subject(title):
     return normalized(words) or normalized(title)
 
 
+def _matched_date(match):
+    if match["iso"]:
+        values = match["iso"].split("-")
+    else:
+        month = (match["m"] or match["m2"]).casefold()
+        values = (match["y"] or match["y2"], MONTHS.get(month, month), match["d"] or match["d2"])
+    try:
+        return dt.date(*map(int, values)).isoformat()
+    except ValueError:
+        return None
+
+
 def text_deadline(text):
     for match in DEADLINE.finditer(text):
-        if match["iso"]:
-            values = match["iso"].split("-")
-        else:
-            month = (match["m"] or match["m2"]).casefold()
-            values = (match["y"] or match["y2"], MONTHS.get(month, month), match["d"] or match["d2"])
-        try:
-            return dt.date(*map(int, values)).isoformat()
-        except ValueError:
-            continue
+        value = _matched_date(match)
+        if value:
+            return value
     return None
 
 
@@ -395,7 +404,20 @@ def read_ad(payload, config, url, listed_title="", today=None):
     structured = valid if re.fullmatch(r"\d{4}-\d{2}-\d{2}", valid) else netherlands.local_date(valid)
     date_scope = soup.select_one(config["date_scope"]) if config.get("date_scope") else body
     shown = text_deadline(" ".join((date_scope or soup).get_text(" ").split()))
-    return {"title": title, "description": description if len(description) >= MIN_FULL_TEXT else "",
+    posted = str(data.get("datePosted") or "")
+    posted = posted if re.fullmatch(r"\d{4}-\d{2}-\d{2}", posted) else netherlands.local_date(posted)
+    extra = {}
+    if config.get("key") == "rijk":
+        org = data.get("hiringOrganization")
+        if not isinstance(org, dict) or not str(org.get("name") or "").strip():
+            raise ValueError("Government ad lacks a hiring organisation")
+        extra["_organisation_name"] = org["name"].strip()
+        end = soup.select_one(".vacancy-publication-end")
+        if end and re.match(r"Solliciteer voor ", end.get_text(strip=True), re.I):
+            exclusive = text_deadline(end.get_text(strip=True))
+            if exclusive:
+                structured = (dt.date.fromisoformat(exclusive) - dt.timedelta(days=1)).isoformat()
+    return {**extra, "title": title, "_posted": posted, "description": description if len(description) >= MIN_FULL_TEXT else "",
             "deadline": (shown or structured) if config.get("text_date") else (structured or shown or counted)}
 
 
@@ -438,7 +460,8 @@ def list_postings(read, config, known=(), today=None):
         if (ad and not netherlands.is_non_phd_doctorate(ad["title"])
                 and (hinted or tagged or is_doctoral(ad["title"]) or is_doctoral(slug))):
             ad["deadline"] = ad["deadline"] or closing
-            result.append(posting(config, identifier.replace("/", "-"), url, **ad, _hinted=hinted))
+            employer = {**config, "name": ad.pop("_organisation_name", config["name"])}
+            result.append(posting(employer, identifier.replace("/", "-"), url, **ad, _hinted=hinted))
     return result, len(links), failures, stale
 
 
@@ -560,6 +583,21 @@ def match_postings(jobs, postings, linked=None):
     for side, records in (("at", jobs), ("employer", postings)):
         for record in records:
             titles.setdefault((record["institution"], subject(record["title"])), {}).setdefault(side, []).append(record["job_id"])
+    # The government shortens titles. Require the same employer, closing day
+    # and a unique long final phrase on both sides, never a shared introduction.
+    def government_key(ad):
+        words = normalized(ad["title"]).split()
+        phrase = " ".join(words[-4:])
+        if len(words) >= 4 and len(phrase) >= 26 and ad.get("deadline"):
+            return ad["institution"], ad["deadline"], phrase
+
+    government = {}
+    public_ads = [post for post in postings if post["job_id"].startswith("nl_rijk_")]
+    for side, records in (("at", jobs if public_ads else []), ("employer", public_ads)):
+        for ad in records:
+            identity = government_key(ad)
+            if identity:
+                government.setdefault(identity, {}).setdefault(side, []).append(ad["job_id"])
     ambiguous = []
     for post in postings:
         key = post["job_id"]
@@ -579,6 +617,14 @@ def match_postings(jobs, postings, linked=None):
         if choice:
             pairs[key] = choice
             used.add(choice)
+        elif key.startswith("nl_rijk_"):
+            same = government.get(government_key(post), {})
+            candidates = same.get("at", [])
+            if len(candidates) == 1 and len(same.get("employer", [])) == 1 and candidates[0] not in used:
+                pairs[key] = candidates[0]
+                used.add(candidates[0])
+            elif same_title or hits or candidates:
+                ambiguous.append(key)
         elif same_title or hits:
             ambiguous.append(key)
     return pairs, ambiguous
@@ -600,3 +646,97 @@ def match_references(checks, jobs, postings, pairs):
         if len(hits) == 1:
             found[post["job_id"]] = hits[0]
     return {key: hit for key, hit in found.items() if list(found.values()).count(hit) == 1}
+
+
+# Screening hints come from the vacancy itself. Never use start_date from the
+# search API as an employment date, or a mobility rule as the contract term.
+_START = re.compile(
+    r"\b(?:start(?:ing)? date|startdatum|ingangsdatum|aanvangsdatum|starting|starts?|starten)"
+    r"(?: of this employment| for this position will be| (?:for|of) (?:this|the) (?:phd )?position| (?:van|voor) deze positie)?\s*[:(,–-]?\s*(?:(?:is|per|on|in|of|vanaf|op|from|which is ultimately) )?"
+    r"(?:bij voorkeur |in )?(?:" + _DATE + r"|(?P<month>[a-z]+ 20\d\d)|(?P<flex>as soon as possible|zo spoedig mogelijk|"
+    r"in overleg|flexible|in consultation|asap))\b", re.I)
+_LENGTH = r"(?:one|two|three|four|five|een|één|twee|drie|vier|vijf|[1-6](?:[.,]5)?|12|18|24|30|36|42|48|60)[ -](?:years?|months?|jaar|maanden)"
+_TOTAL = re.compile(r"\b(?:total of|totaal(?: van)?|totale duur van|full period of|duration of contract is) ("
+                    + _LENGTH + r")\b|\b(" + _LENGTH + r") period of employment", re.I)
+_TERM = re.compile(
+    r"\b(?:(?:for |voor |of |van )?(?:a period of |a duration of |a duration up to |the duration of |"
+    r"de duur van |een periode van |een duur van |a maximum of |maximaal )|for |voor |duration: |contract: |temporary position of )"
+    r"(" + _LENGTH + r")\b|\b(" + _LENGTH + r") (?:fully funded |full.time )?(?:phd|project|contract|position|appointment|aanstelling)\b", re.I)
+_INDUSTRY = re.compile(
+    r"\b(?:industr(?:y|ial) partners?|industrial PhD|in collaboration with industry|industrial doctorate|"
+    r"industriepartners?|bedrijfspartners?|samenwerking met (?:de industrie|het bedrijfsleven))\b", re.I)
+_FOCUS = re.compile(
+    r"\b(?:dit onderzoek richt zich op|job description|project description|your project|your research|what will you do|"
+    r"functieomschrijving|wat ga je doen|het onderzoek|jouw onderzoek|about the project)\b\s*[:?]?", re.I)
+
+
+def employment_start(text):
+    for match in _START.finditer(text):
+        if re.search(r"reviewed|interviews?|applications?|selection|sollicitaties?|salar(?:y|is)",
+                     text[max(0, match.start()-48):match.start()].split(". ")[-1], re.I):
+            continue
+        if match["flex"]:
+            return match["flex"]
+        if match["month"]:
+            month, year = match["month"].lower().split()
+            if month in MONTHS:
+                return f"{year}-{MONTHS[month]:02d}"
+            continue
+        date = _matched_date(match)
+        if date:
+            return date
+    return None
+
+
+def employment_duration(text):
+    total = _TOTAL.search(text)
+    if total:
+        return total[1] or total[2]
+    # Keep conditional extensions distinct from guaranteed employment.
+    staged = re.search(
+        r"(?:temporary position of |initially |first |initial )(?:one|1) year.{0,220}?"
+        r"(?:renewal for another|extended for another|extension (?:of|for)) (?:three|3) years"
+        r"|jaarcontract.{0,140}?verlengd met (?:3|drie) jaar", text, re.I)
+    if staged:
+        return "1 year + possible 3-year extension"
+    for term in _TERM.finditer(text):
+        lead = text[max(0, term.start()-42):term.start()].split(". ")[-1]
+        if re.search(r"travel|secondment|internship|visit|mobility|abroad|previous|experience", lead, re.I):
+            continue
+        duration = term[1] or term[2]
+        if re.search(r"up to|maximum of|maximaal", term[0], re.I):
+            return "up to " + duration
+        if re.search(r"initial(?:ly)?|first|eerst|temporary position of", lead + term[0], re.I):
+            return "initial " + duration
+        return contract_term(duration, text[term.end():])
+    return None
+
+
+def overview(job, postings, posted=None):
+    """Keep the original workflow URL and expose the preferred reading link separately."""
+    links = sorted(postings, key=lambda p: p["scraped_at"], reverse=True)
+    employer = next((p for p in links if p["source"] == SOURCE), None)
+    platform = next((p for p in links if p["source"] == netherlands.SOURCE), None)
+    title = job["title"] or ""
+    body = " ".join((job["description"] or "").split())
+    text = title + " " + body
+    start = employment_start(body)
+    duration = employment_duration(text)
+    signal = _INDUSTRY.search(text)
+    focus = _FOCUS.search(body[:3200])
+    summary = body[focus.end():].strip() if focus and len(body)-focus.end() > 90 else body
+    summary = summary.removeprefix(title).strip(" :-|") or body
+    topic = re.sub(r"^(?:(?:fully funded|ph\.?d\.?|doctoral|promovendus|promovenda|candidate|"
+                   r"kandidaat|position|positie|student|project|researcher|in|on|for|within|op het gebied van)\b[ :–-]*)+", "", title, flags=re.I)
+    if re.fullmatch(r"\(?[mfxv/]+\)?", topic, re.I):
+        topic = title
+    return {
+        "country": "Netherlands", "topic": topic.strip(" :–-") or title,
+        "posted": posted, "start": start, "duration": duration,
+        "industry_signal": signal[0] if signal else None,
+        "summary": (summary[:280] + ("…" if len(summary) > 280 else "")) or None,
+        "employer_url": employer["url"] if employer else None,
+        "employer_seen_at": employer["scraped_at"] if employer else None,
+        "listing_url": platform["url"] if platform else None,
+        "preferred_url": employer["url"] if employer else job["url"],
+    }

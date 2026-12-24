@@ -197,6 +197,19 @@ def identify_official(payload, title, today, normalize, calendar_date, *, url=""
             return {"result": "applications_closed"}
         if not deadline:
             deadline = deadline_from_text(desc, calendar_date)
+        if host == "karriere.charite.de":
+            labels = {}
+            for node in soup.select("p"):
+                text = " ".join(node.stripped_strings)
+                for label in ("Fachgebiet", "Eintrittsdatum"):
+                    if text.startswith(label):
+                        labels[label] = text[len(label):].strip()
+            date = calendar_date(record.get("datePosted"))
+            detail = [s for s in soup.stripped_strings if "bis zum" in s and "befristet" in s]
+            if labels.get("Eintrittsdatum"):
+                detail.insert(0, "Eintrittsdatum: " + labels["Eintrittsdatum"])
+            return {**_result(deadline, today, "\n".join([desc, *detail])),
+                    "subjects": labels.get("Fachgebiet"), "posted": date.isoformat() if date else None}
         return _result(deadline, today, desc)
     content = soup.select_one("main article, main [itemprop=description]") or soup.select_one("main")
     if not content:

@@ -287,7 +287,10 @@ def parse_listing_page(payload, companies, today, *, include_expired=False):
         except ValueError:
             counts["unparseable"] += 1
             continue
-        rows.append((key, identifier, title, url, deadline))
+        published = card.select_one(".akjobs-job-card__date")
+        posted = calendar_date(published.get_text(strip=True)) if published else None
+        subjects = [tag.get_text(" ", strip=True) for tag in card.select(".akjobs-badge--fachgebiet")]
+        rows.append((key, identifier, title, url, deadline, posted, subjects))
     next_page = soup.select_one("a.next.page-numbers[href]")
     next_url = safe_url(urljoin(BOARD, next_page["href"]), "akademische-jobs.de") if next_page else None
     if next_url and not re.fullmatch(r"/phd-doktorand/page/[1-9]\d*/", urlsplit(next_url).path):
@@ -445,11 +448,88 @@ def read_direct_board(read, config, institution, today):
     return list(jobs.values())
 
 
+def charite_jobs(read, config, today):
+    """Use the public search form, counting distinct results per query."""
+    jobs = {}
+    for term in ("PhD", "Doktorand", "doctoral", "Promotionsstelle"):
+        seen = set()
+        for page in range(1, 21):
+            url = config["url"] + "?" + urlencode({
+                "tx_kesearch_pi1[sword]": term, "tx_kesearch_pi1[page]": page,
+            })
+            soup = BeautifulSoup(read(url), "html.parser")
+            total = soup.select_one(".result_txt strong")
+            empty = soup.select_one(".col-8 > p")
+            if not total and not seen and empty and "Leider gibt es keine Stellenangebote" in empty.get_text():
+                break
+            if not total or not total.get_text(strip=True).isdigit():
+                raise ValueError(f"Unknown Charité search result for {term}")
+            before = len(seen)
+            for link in soup.select('.result-list-item a[href^="/stellenangebote/detail/"]'):
+                title = link.select_one("h2")
+                if not title:
+                    raise ValueError("Missing Charité vacancy title")
+                seen.add(link["href"])
+                link.clear()
+                link.append(title)
+                for job in direct_board_jobs(str(link), {**config, "link_selector": "a"},
+                                             config, today, include_expired=True):
+                    jobs[job["url"]] = job
+            if len(seen) == int(total.get_text(strip=True)):
+                break
+            if len(seen) == before:
+                raise ValueError(f"Incomplete Charité search for {term}")
+        else:
+            raise ValueError("Charité pagination limit")
+    return list(jobs.values())
+
+
+def board_jobs(read, config, record, today):
+    if config.get("adapter") == "charite":
+        return charite_jobs(read, config, today)
+    if config.get("adapter") == "bite_jobs":
+        return bite_board_jobs(read, config, record, today)
+    return read_direct_board(read, config, record, today)
+
+
+def selected_board(data_dir, key, budget):
+    """Refresh a single configured board without replacing national discovery state."""
+    options = _config(data_dir)
+    read = PublicReader()
+    today = dt.datetime.now(ZoneInfo("Europe/Berlin")).date()
+    if key in options["boards"]:
+        config = options["boards"][key]
+        record = parse_hrk(read(HRK))[0].get(key)
+        if not record:
+            raise ValueError(f"Unknown HRK ID: {key}")
+    elif key in options["other_boards"]:
+        config = options["other_boards"][key]
+        record = {**config, "homepage": config["url"]}
+    else:
+        raise ValueError(f"Unconfigured German board: {key}")
+    jobs = board_jobs(read, config, record, today)
+    for job in jobs:
+        job["_publisher_host"] = publisher_host(job["url"], record, config)
+    checks, _ = german_vacancy_checks.check_university_ads(
+        jobs, read, budget, {}, today, normalized, calendar_date)
+    apply_listing_info(jobs, checks)
+    return jobs, checks
+
+
+def apply_listing_info(jobs, checks):
+    for job in jobs:
+        evidence = checks.get(job["job_id"], {})
+        if evidence.get("subjects"):
+            job["_subjects"] = evidence["subjects"]
+        if evidence.get("posted"):
+            job["_posted"] = evidence["posted"]
+
+
 def _config(data_dir):
     base = Path(__file__).with_name("de-university-sources.json")
     local = Path(data_dir) / "de-university-sources.local.json"
     combined = {"aliases": {}, "boards": {}, "manual": {}, "publisher_hosts": {},
-                "original_links": {}, "original_match_titles": {}}
+                "other_boards": {}, "medical_centres": {}, "original_links": {}, "original_match_titles": {}}
     for path in (base, local):
         if path.exists():
             settings = json.loads(path.read_text(encoding="utf-8"))
@@ -489,10 +569,27 @@ def run(data_dir, *, max_pages=0, verify_details=0, verify_official=0, reader=No
     failures, aggregated, direct = [], [], []
     counts = Counter()
     discovered = {}
+    centres = {}
+    employers = dict(institutions)
     try:
         profiles = parse_directory(read(DIRECTORY))
         counts["german_aggregator_profiles"] = len(profiles)
-        companies, line_counts = institution_lookup(institutions, profiles, options["aliases"])
+        # Separate employers, including joint university hospitals, are not extra HRK schools.
+        aliases = dict(options["aliases"])
+        for profile in profiles:
+            path = urlsplit(profile["url"]).path
+            slug = path.rstrip("/").split("/")[-1]
+            host = options.get("medical_centres", {}).get(slug)
+            if not host or not profile["name"] or path in aliases:
+                continue
+            aliases[path] = slug
+            centres[slug] = {
+                "institution": profile["name"], "short_name": profile["short"], "official_alias": "",
+                "city": profile["city"], "homepage": "https://" + host,
+                "aggregate_candidates": 0, "primary_links": 0,
+            }
+        employers.update(centres)
+        companies, line_counts = institution_lookup(employers, profiles, aliases)
         counts.update(line_counts)
         url, seen_pages = BOARD, set()
         while url and (max_pages == 0 or len(seen_pages) < max_pages):
@@ -502,11 +599,11 @@ def run(data_dir, *, max_pages=0, verify_details=0, verify_official=0, reader=No
             seen_pages.add(url)
             counts["aggregate_pages"] += 1
             counts.update(card_counts)
-            for key, number, title, link, deadline in rows:
+            for key, number, title, link, deadline, posted, subjects in rows:
                 job_id = "academicde_" + number
                 if deadline and deadline < today and job_id not in tracked_ids:
                     continue
-                discovered.setdefault(job_id, (key, title, link, deadline))
+                discovered.setdefault(job_id, (key, title, link, deadline, posted, subjects))
             url = next_url
         counts["aggregate_truncated"] = int(bool(url))
     except (OSError, ValueError) as err:
@@ -523,8 +620,8 @@ def run(data_dir, *, max_pages=0, verify_details=0, verify_official=0, reader=No
         next_outcomes = {key: value for key, value in (detail_outcomes or {}).items() if key in discovered}
         excluded = set(detail_excluded).intersection(discovered)
     for job_id in sorted(discovered, key=lambda key: detail_attempts.get(key, "")):
-        key, title, link, deadline = discovered[job_id]
-        record = institutions[key]
+        key, title, link, deadline, posted, subjects = discovered[job_id]
+        record = employers[key]
         domain = (urlsplit(record["homepage"]).hostname or "").removeprefix("www.")
         trusted = options.get("publisher_hosts", {}).get(domain, ())
         excerpt = ""
@@ -577,6 +674,8 @@ def run(data_dir, *, max_pages=0, verify_details=0, verify_official=0, reader=No
             record["primary_links"] += int(original)
         aggregated.append({
             "_listing_url": link,
+            "_posted": posted.isoformat() if posted else None,
+            "_subjects": ", ".join(dict.fromkeys(subjects)),
             "_publisher_title": publisher_title,
             "_publisher_host": publisher_host(orig, record, options["boards"].get(key),
                                               trusted_hosts=trusted) if original else None,
@@ -595,17 +694,18 @@ def run(data_dir, *, max_pages=0, verify_details=0, verify_official=0, reader=No
         if key in institutions:
             institutions[key]["manual_check"] = note
 
-    for key, config in options["boards"].items():
-        if key not in institutions:
+    other_boards = {}
+    for key, config in options.get("other_boards", {}).items():
+        other_boards[key] = {"institution": config["institution"], "city": config["city"],
+                             "homepage": config["url"], "official_board_error": ""}
+    for key, config in {**options["boards"], **options.get("other_boards", {})}.items():
+        if key not in institutions and key not in other_boards:
             failures.append(f"Official board {key}: HRK ID not found in current directory")
             continue
-        record = institutions[key]
+        record = other_boards.get(key) or institutions[key]
         record["official_board"] = config["url"]
         try:
-            if config.get("adapter") == "bite_jobs":
-                listing = bite_board_jobs(read, config, record, today)
-            else:
-                listing = read_direct_board(read, config, record, today)
+            listing = board_jobs(read, config, record, today)
         except (OSError, ValueError) as err:
             record["official_board_status"] = "unavailable"
             record["official_board_error"] = str(err)
@@ -623,7 +723,7 @@ def run(data_dir, *, max_pages=0, verify_details=0, verify_official=0, reader=No
     if verify_official:
         last_checks = last_checks or {}
         current = {job["url"] for job in direct + aggregated}
-        known_institutions = {row["institution"]: (key, row) for key, row in institutions.items()}
+        known_institutions = {row["institution"]: (key, row) for key, row in employers.items()}
         prior_jobs = []
         for job in previous_ads:
             if job["url"] in current or job["institution"] not in known_institutions:
@@ -649,8 +749,11 @@ def run(data_dir, *, max_pages=0, verify_details=0, verify_official=0, reader=No
         previous, previous_totals = german_vacancy_checks.check_university_ads(
             prior_jobs, read, previous_budget, last_checks, today, normalized, calendar_date, blocked_hosts,
         )
+        # A platform title may append a campus or strip part of the employer title.
+        direct_urls = {job["url"] for job in direct if job["_publisher_host"]}
         fresh, fresh_totals = german_vacancy_checks.check_university_ads(
-            [j for j in direct + aggregated if (missing_description_only or not j["deadline"]
+            [j for j in direct + aggregated if (j["source"] == DIRECT_SOURCE or j["url"] not in direct_urls)
+             and (missing_description_only or not j["deadline"]
                                                 or j["deadline"] >= today.isoformat())
              and (not employer_hosts or j["_publisher_host"] in employer_hosts)
              and (not missing_description_only or j["job_id"] in incomplete_ids)],
@@ -660,6 +763,7 @@ def run(data_dir, *, max_pages=0, verify_details=0, verify_official=0, reader=No
         employer_checks = {**previous, **fresh}
         counts.update({f"official_ad_{key}": val for key, val in
                        (Counter(previous_totals) + Counter(fresh_totals)).items()})
+    apply_listing_info(direct + aggregated, employer_checks)
     counts["employer_descriptions_fetched"] = sum(bool(x.get("description")) for x in employer_checks.values())
     counts["employer_pdf_descriptions_fetched"] = sum(
         bool(x.get("description")) and x.get("format") == "pdf" for x in employer_checks.values()
@@ -676,6 +780,8 @@ def run(data_dir, *, max_pages=0, verify_details=0, verify_official=0, reader=No
         "detail_attempts": next_attempts,
         "detail_outcomes": next_outcomes,
         "detail_excluded": sorted(excluded),
+        "other_boards": list(other_boards.values()),
+        "medical_centres": list(centres.values()),
         "institutions": list(institutions.values()),
     }
     for row in institutions.values():
@@ -746,3 +852,74 @@ def search_tier(row, report):
     if not counts.get("aggregate_truncated"):
         return "aggregate_board"
     return "aggregate_partial" if counts.get("aggregate_pages") else "manual"
+
+
+_START = re.compile(
+    r"\b(?:start(?:ing)? date|expected start|starts?|starting|beginning|commencing|as of|"
+    r"eintrittsdatum|eintrittstermin|beginn|stellenantritt|einstellungstermin|zum|ab)"
+    r"\s*[:–-]?\s*(?:dem |ist |is |on |from |in |at the |zum )?"
+    r"(\d{1,2}\.\d{1,2}\.20\d\d|20\d\d-\d\d-\d\d|"
+    r"(?:approx\. |\d{1,2}\.? )?(?:jan\w*|feb\w*|märz|march|april|may|mai|jun[ie]|jul[yi]|august|"
+    r"september|o[kc]tober|november|de[cz]ember),? (?:\d{1,2},? )?20\d\d|"
+    r"as soon as possible|earliest possible date|nächstmöglichst|anfang 20\d\d|"
+    r"(?:nächst|frühest)möglich(?:en (?:zeitpunkt|termin))?|sofort)\b", re.I)
+_TERM = re.compile(
+    r"\b(?:for (?:a (?:period|duration) of )?|duration(?: of)?[: ]+(?:fixed-term, )?|"
+    r"fixed term of |initially limited to |befristet \(|befristung: |befristeter vertrag über |"
+    r"promotionsstellen über |zeitraum von |(?:für|auf) (?:die dauer von |zunächst )?|laufzeit(?: von)?[: ]+)"
+    r"((?:maximal |bis zu )?(?:\d{1,2}(?:[.,]\d)?|two|three|four|five|zwei|drei|vier|fünf)"
+    r"[ -](?:months?|years?|jahre?n?|monate?n?))\b", re.I)
+_RESEARCH = re.compile(
+    r"\b(?:in (?:this|your) (?:phd |research )?project|the aim of (?:this|the) (?:phd |research )?project|"
+    r"your (?:research|tasks|project|responsibilities)|the (?:phd candidate|successful candidate) will|"
+    r"im rahmen (?:des|dieses) (?:promotions|forschungs)?projekt\w*|in (?:diesem|ihrem) projekt|"
+    r"die stelle ist teil|ziel (?:des|dieses) (?:promotions|forschungs)?projekt\w*|"
+    r"ihre aufgaben|aufgabenbeschreibung|forschungsthema|projektbeschreibung)\b", re.I)
+_INDUSTRY = re.compile(
+    r"\b(?:industrial (?:ph\.?d\.?|doctorate)|industriepromotion|industry partners?|industrial partners?|"
+    r"industriepartner\w*|in (?:collaboration|cooperation) with (?:the )?industry|"
+    r"(?:kooperation|zusammenarbeit) mit (?:der industrie|[^.]{1,60} GmbH))\b", re.I)
+
+
+_SHORT_TERM = re.compile(r"(?:one|two|een|één|twee|zwei|1|2|1[.,]5|2[.,]5)[ -](?:year|jaar|jahr)|(?:6|12|18|24|30)[ -](?:month|maand|monat)", re.I)
+_EXTENSION = re.compile(r"exten(?:d|sion)|renew|verleng|resterende|verlänger|weiterbeschäftig|insgesamt", re.I)
+
+
+def contract_term(duration, following):
+    """Mark a short first contract whose ad goes on to mention an extension."""
+    if _SHORT_TERM.match(duration) and _EXTENSION.search(following[:160]):
+        return "initial " + duration
+    return duration
+
+
+def overview(job, listing=None):
+    """Extract evidence for quick screening without filling gaps with guesses."""
+    listing = listing or {}
+    title = job["title"] or ""
+    body = " ".join((job["description"] or "").split())
+    text = title + " " + body
+    start = None
+    for hit in _START.finditer(text):
+        context = text[max(0, hit.start()-25):hit.start()]
+        if re.search(r"(?:bis|deadline|bewerbungsfrist|bewerbungsschluss|apply by|end date)[: ]*$", context, re.I):
+            continue
+        value = hit[1]
+        day = calendar_date(value)
+        start = day.isoformat() if day else value
+        break
+    term = _TERM.search(text)
+    end = re.search(r"bis zum \d{1,2}\.\d{1,2}\.20\d\d befristet|befristet bis (?:zum )?\d{1,2}\.\d{1,2}\.20\d\d", text, re.I)
+    cooperation = _INDUSTRY.search(text)
+    summary = body.removeprefix(title).strip(" -:|")
+    focus = _RESEARCH.search(summary)
+    if focus and len(summary) - focus.start() > 100:
+        summary = summary[focus.start():]
+    return {
+        "country": "Germany", "subjects": listing.get("subjects") or None,
+        "posted": listing.get("posted"), "start": start,
+        "duration": (contract_term(term[1], text[term.end():]) if term
+                     else (end[0] if end else None)),
+        "industry_signal": cooperation[0] if cooperation else None,
+        "summary": (summary[:260] + ("…" if len(summary) > 260 else "")) or None,
+        "listing_url": listing.get("url") or job["url"],
+    }

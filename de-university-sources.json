@@ -10,7 +10,42 @@
     "uni-wh.de": ["uni-wh.softgarden.io"],
     "whu.edu": ["whu-otto-beisheim-school-of-management-1.jobs.personio.de"]
   },
+  "other_boards": {
+    "charite": {
+      "institution": "Charité — Universitätsmedizin Berlin",
+      "city": "Berlin",
+      "url": "https://karriere.charite.de/stellenangebote",
+      "adapter": "charite"
+    }
+  },
+  "medical_centres": {
+    "charite": "charite.de",
+    "tum-mri": "mri.tum.de",
+    "uk-bonn": "ukbonn.de",
+    "uk-erlangen": "uk-erlangen.de",
+    "uk-freiburg": "uniklinik-freiburg.de",
+    "uk-koeln": "uk-koeln.de",
+    "uk-ulm": "uniklinik-ulm.de",
+    "uka-aachen": "ukaachen.de",
+    "ukd-dresden": "uniklinikum-dresden.de",
+    "ukd-duesseldorf": "uniklinik-duesseldorf.de",
+    "uk-jena": "uniklinikum-jena.de",
+    "ukl-leipzig": "uniklinikum-leipzig.de",
+    "ukm-muenster": "ukm.de",
+    "ukr-regensburg": "ukr.de",
+    "uks-saarland": "uniklinikum-saarland.de",
+    "uksh": "uksh.de",
+    "ukt-tuebingen": "medizin.uni-tuebingen.de",
+    "ukw-wuerzburg": "ukw.de",
+    "um-mainz": "unimedizin-mainz.de",
+    "ume-essen": "uk-essen.de",
+    "umg-goettingen": "umg.eu",
+    "umh-halle": "uk-halle.de",
+    "umm-mannheim": "umm.de",
+    "um-magdeburg": "ummd.de"
+  },
   "aliases": {
+    "/hochschulen/bi-berlin/": "462",
     "/hochschulen/srh-heidelberg/": "122",
     "/hochschulen/fhdd/": "375"
   },

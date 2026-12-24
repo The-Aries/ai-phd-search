@@ -66,6 +66,62 @@ class GermanUniversitiesTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             de.parse_listing_page("<html>challenge</html>", {}, TODAY)
 
+    def test_medical_employer_does_not_inflate_roster(self):
+        directory = DIRECTORY.replace("beispiel/", "clinic/").replace("Uni Beispiel", "Clinic")
+        directory = directory.replace("Universität Beispiel", "Example Clinic")
+        board = BOARD2.replace("Uni Beispiel", "Clinic").replace(
+            "Frist:", '<span class="akjobs-badge--fachgebiet">Biologie</span> Frist:'
+        ).replace("<h3", '<div class="akjobs-job-card__date">20.12.2026</div><h3')
+        cfg = {"aliases": {}, "boards": {}, "manual": {}, "medical_centres": {"clinic": "clinic.de"}}
+        pages = {de.HRK: ROSTER, de.DIRECTORY: directory, de.BOARD: board}
+        with tempfile.TemporaryDirectory() as path, patch.object(de, "_config", return_value=cfg):
+            jobs, _, report = de.run(path, reader=pages.__getitem__, today=TODAY)
+        self.assertEqual(report["roster_entries"], 2)
+        self.assertEqual(report["medical_centres"][0]["aggregate_candidates"], 1)
+        self.assertEqual(jobs[0]["institution"], "Example Clinic")
+        self.assertEqual((jobs[0]["_posted"], jobs[0]["_subjects"]), ("2026-12-20", "Biologie"))
+
+    def test_screening_distinguishes_start_deadline_and_term(self):
+        job = {"title": "PhD", "url": "https://uni.de/ad",
+               "description": "Bewerbung bis zum 15.01.2027. Beginn: 01.03.2027 für drei Jahre mit Industriepartner."}
+        result = de.overview(job)
+        self.assertEqual(result["start"], "2027-03-01")
+        self.assertEqual(result["duration"], "drei Jahre")
+        self.assertTrue(result["industry_signal"])
+        result = de.overview({**job, "description": "Apply by 12 March 2027."})
+        self.assertIsNone(result["start"])
+        self.assertIsNone(result["industry_signal"])
+
+    def test_short_first_contract_is_not_shown_as_the_whole_term(self):
+        job = {"title": "PhD", "url": "https://uni.de/ad"}
+        for text, expected in (
+            ("Die Stelle ist befristet auf 1 Jahr. Eine Weiterbeschäftigung von 2 Jahren ist vorgesehen.", "initial 1 Jahr"),
+            ("Befristet auf 1 Jahr.", "1 Jahr"),
+            ("Contract for 3 years. An extension is possible.", "3 years"),
+        ):
+            self.assertEqual(de.overview({**job, "description": text})["duration"], expected)
+
+    def test_charite_pagination_title_and_empty_state(self):
+        cfg = {"url": "https://karriere.charite.de/stellenangebote",
+               "institution": "Charité", "city": "Berlin"}
+
+        def reader(url):
+            if "PhD" not in url:
+                return '<div class="col-8"><p>Leider gibt es keine Stellenangebote</p></div>'
+            page = url[-1]
+            title = "PhD in biology" if page == "1" else "Postdoktorand"
+            return ('<div class="result_txt"><strong>2</strong></div>'
+                    f'<div class="result-list-item"><a href="/stellenangebote/detail/{page}">'
+                    f'<h2>{title}</h2>Other PhD applicants</a></div>')
+
+        jobs = de.charite_jobs(reader, cfg, TODAY)
+        self.assertEqual([j["title"] for j in jobs], ["PhD in biology"])
+        with self.assertRaises(ValueError):
+            de.charite_jobs(lambda _: reader("PhD1"), cfg, TODAY)
+        with self.assertRaises(ValueError):
+            de.charite_jobs(lambda _: '<div id="js-nosearchresults-text">Leider gibt es keine Stellenangebote</div>',
+                            cfg, TODAY)
+
     def test_pagination_unique_id_and_coverage_status(self):
         pages = {de.HRK: ROSTER, de.DIRECTORY: DIRECTORY, de.BOARD: BOARD1, PAGE2: BOARD2}
         cfg = {"aliases": {}, "boards": {}, "manual": {"20": "Manual route"}}

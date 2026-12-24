@@ -126,6 +126,23 @@ CREATE TABLE IF NOT EXISTS job_postings (
     UNIQUE(source, external_id)
 );
 
+CREATE TABLE IF NOT EXISTS nl_listing_info (
+    source TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    posted TEXT NOT NULL,
+    PRIMARY KEY (source, external_id),
+    FOREIGN KEY (source, external_id) REFERENCES job_postings(source, external_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS de_listing_info (
+    source TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    posted TEXT,
+    subjects TEXT,
+    PRIMARY KEY (source, external_id),
+    FOREIGN KEY (source, external_id) REFERENCES job_postings(source, external_id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS de_job_refresh (
     job_id                      TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
     last_seen_at                TEXT,
@@ -1337,6 +1354,13 @@ def refresh_regional_jobs(conn, jobs, official_checks=None, *, region):
         if listed:
             source_url = job.get("_listing_url", url)
             add_job_posting(conn, key, source, external, source_url, scraped_at=when)
+            if region == "de" and (job.get("_posted") or job.get("_subjects")):
+                conn.execute(
+                    "INSERT INTO de_listing_info VALUES (?, ?, ?, ?) ON CONFLICT(source, external_id) "
+                    "DO UPDATE SET posted=COALESCE(excluded.posted,posted), "
+                    "subjects=COALESCE(excluded.subjects,subjects)",
+                    (source, external, job.get("_posted"), job.get("_subjects") or None),
+                )
             conn.execute("UPDATE job_postings SET url = ?, scraped_at = ? WHERE source = ? AND external_id = ?",
                          (source_url, when, source, external))
             conn.execute(
@@ -1496,6 +1520,23 @@ def merge_german_url_duplicates(conn):
     return merged, conflicts
 
 
+def command_scrape_german_board(key, budget):
+    source = "german_board:" + key
+    try:
+        jobs, checks = german_universities.selected_board(DATA_DIR, key, budget)
+    except (ValueError, OSError) as exc:
+        print(f"[Germany] {source}: {exc}", file=sys.stderr)
+        with db_session() as conn:
+            record_de_source(conn, source, "failed")
+        return False
+    partial = any(c["result"] in ("check_failed", "access_restricted") for c in checks.values())
+    with db_session() as conn:
+        added, refreshed = refresh_de_jobs(conn, jobs, checks)
+        record_de_source(conn, source, "partial" if partial else "complete", len(jobs))
+    print(f"[Germany] {source}: {added} new, {refreshed} refreshed, {len(checks)} ads checked.")
+    return not partial
+
+
 def command_scrape_german_universities(max_pages=0, verify_details=8, verify_official=12, *,
                                       employer_hosts=(), missing_description_only=False):
     output = Path(DATA_DIR)
@@ -1562,6 +1603,7 @@ def command_scrape_german_universities(max_pages=0, verify_details=8, verify_off
     failures = report["failures"]
     checks = report.pop("employer_checks", {})
     direct_ids = {j["job_id"] for j in direct}
+    boards = report["institutions"] + report.get("other_boards", [])
     report["employer_checks"] = {key: {k: v for k, v in value.items() if k != "description"}
                                  for key, value in checks.items()}
     with db_session() as conn:
@@ -1577,9 +1619,9 @@ def command_scrape_german_universities(max_pages=0, verify_details=8, verify_off
                          "complete" if checks else "not_run", len(checks))
         for source, url, pages, outcome, jobs, subset in (
             (german_universities.DIRECT_SOURCE, report["roster_source"],
-             sum(bool(row["official_board"]) for row in report["institutions"]),
+             sum(bool(row["official_board"]) for row in boards),
              "partial" if any(row["official_board_status"] == "unavailable"
-                              for row in report["institutions"]) else "complete",
+                              for row in boards) else "complete",
              direct, {i: x for i, x in checks.items() if i in direct_ids}),
             (german_universities.SOURCE, german_universities.BOARD, report["counts"].get("aggregate_pages", 0),
              ("failed" if not report["counts"].get("aggregate_pages") else
@@ -1751,6 +1793,13 @@ def command_scrape_netherlands(max_pages=0, verify_details=8, source="all", *, e
                 add_job_posting(conn, target["id"], dutch_employers.SOURCE, external, url)
                 conn.execute("UPDATE job_postings SET url = ?, scraped_at = ? WHERE source = ? AND external_id = ?",
                              (url, now_iso(), dutch_employers.SOURCE, external))
+        for ad in jobs + postings:
+            if ad.get("_posted"):
+                conn.execute(
+                    "INSERT INTO nl_listing_info SELECT source, external_id, ? FROM job_postings "
+                    "WHERE source = ? AND external_id = ? ON CONFLICT(source, external_id) "
+                    "DO UPDATE SET posted = excluded.posted", (ad["_posted"], ad["source"], ad["job_id"]),
+                )
         for name, address, pages, count, outcome in runs:
             source_name = name
             if employer_keys and name == dutch_employers.SOURCE:
@@ -2055,6 +2104,8 @@ def _print_de_refresh(row, url, today, deadline=None):
         return
     same_url = row["official_url"] == url
     result = row["official_result"] if same_url else None
+    platform = netherlands.ad_link(url)
+
     if row["official_deadline"] and same_url and row["official_deadline"] < today and result not in DE_CLOSED:
         result = "deadline_passed"
     label = {
@@ -2070,6 +2121,9 @@ def _print_de_refresh(row, url, today, deadline=None):
         "access_restricted": "publisher requires a browser challenge; original advert unverified",
         "official_page_no_deadline": "official ad reached; deadline unstated",
     }.get(result, "seen on official listing" if row["last_employer_listed_at"] else "source candidate; not verified open")
+    if platform:
+        label = ("AcademicTransfer listing only, availability unconfirmed" if not result
+                 else f"AcademicTransfer page: {result}")
     if deadline and deadline < today and result not in DE_CLOSED:
         label += " | recorded deadline has passed"
     print(f"  Evidence: {label}"
@@ -2122,11 +2176,39 @@ def command_list(status=None, urgent=False, supervisors=False, search=None, full
             where += " AND 0"
         order = "ORDER BY deadline IS NULL, deadline ASC, rowid" if urgent else "ORDER BY rowid"
         rows = conn.execute(f"SELECT * FROM jobs {where} {order}", params).fetchall()
+        listings = {}
+        if region == "de" and conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='de_listing_info'"
+        ).fetchone():
+            for item in conn.execute(
+                "SELECT p.job_id, p.source, p.url, i.posted, i.subjects FROM job_postings p "
+                "JOIN de_listing_info i USING(source, external_id) ORDER BY p.source = ?, i.posted",
+                (german_universities.DIRECT_SOURCE,),
+            ):
+                info = listings.setdefault(item["job_id"], {})
+                for field in ("posted", "subjects"):
+                    if item[field]:
+                        info[field] = item[field]
+                if "url" not in info or item["source"] == german_universities.SOURCE:
+                    info["url"] = item["url"]
+        if region == "nl" and conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='nl_listing_info'"
+        ).fetchone():
+            for item in conn.execute(
+                "SELECT p.job_id, i.posted FROM job_postings p JOIN nl_listing_info i USING(source, external_id) "
+                "ORDER BY p.source = ?, p.scraped_at", (dutch_employers.SOURCE,),
+            ):
+                listings[item["job_id"]] = item["posted"]
         matches = []
         for row in rows:
             refresh = conn.execute(
                 "SELECT * FROM de_job_refresh WHERE job_id = ?", (row["id"],),
             ).fetchone() if de_evidence else None
+            if region in EVIDENCE_REGIONS and search and not any(
+                search.casefold() in (row[field] or "").casefold()
+                for field in ("title", "institution", "location", "description")
+            ):
+                continue
             if json_output:
                 job = {key: row[key] for key in ("id", "source", "title", "url", "institution",
                                                 "location", "deadline", "description")}
@@ -2136,13 +2218,18 @@ def command_list(status=None, urgent=False, supervisors=False, search=None, full
                     "last_seen_at", "last_employer_listed_at", "official_url", "official_checked_at",
                     "official_result", "official_deadline",
                 )} if refresh else None
+                if region == "de":
+                    job["overview"] = german_universities.overview(job, listings.get(row["id"]))
+                elif region == "nl":
+                    job["overview"] = dutch_employers.overview(job, job["postings"], listings.get(row["id"]))
                 export["jobs"].append(job)
                 continue
             sups = get_job_supervisors(conn, row["id"])
             latest = conn.execute(
                 "SELECT note, timestamp FROM timeline WHERE job_id = ? ORDER BY id DESC LIMIT 1", (row["id"],)
             ).fetchone()
-            matches.append((row, sups, latest, refresh))
+            info = dutch_employers.overview(row, get_job_postings(conn, row["id"]), listings.get(row["id"])) if region == "nl" else None
+            matches.append((row, sups, latest, refresh, info))
 
     if json_output:
         print(json.dumps(export, ensure_ascii=False))
@@ -2155,13 +2242,39 @@ def command_list(status=None, urgent=False, supervisors=False, search=None, full
         print("No matching jobs found.\n")
         return
 
-    for row, sups, latest, refresh in matches:
+    for row, sups, latest, refresh, info in matches:
         print(f"\n[{row['id']}] {row['title'] or 'Untitled'}")
         inst_str = f" | Institution: {row['institution']}" if row["institution"] else ""
         loc_str = f" ({row['location']})" if row["location"] else ""
         dl_str = f" | Deadline: {row['deadline']}" if row["deadline"] else " | Deadline: Unstated"
-        print(f"  Status: {row['status']}{inst_str}{loc_str}{dl_str} | URL: {row['url']}")
-        if region in EVIDENCE_REGIONS:
+        url = info["preferred_url"] if info else row["url"]
+        print(f"  Status: {row['status']}{inst_str}{loc_str}{dl_str} | URL: {url}")
+        if info:
+            print("  Netherlands | " + " | ".join(
+                f"{label}: {info[key] or 'Unknown'}" for label, key in (
+                    ("Posted", "posted"), ("Start", "start"), ("Term", "duration"),
+                    ("Industry signal", "industry_signal"))
+            ))
+            if info["summary"] and not full:
+                print(f"  {info['summary']}")
+            if info["listing_url"] and info["listing_url"] != url:
+                print(f"  AcademicTransfer: {info['listing_url']}")
+        if region == "de":
+            info = german_universities.overview(row, listings.get(row["id"]))
+            print("  Germany | " + " | ".join(
+                f"{label}: {info[key] or 'Unknown'}" for label, key in (
+                    ("Field", "subjects"), ("Posted", "posted"), ("Start", "start"),
+                    ("Term", "duration"), ("Industry signal", "industry_signal"))
+            ))
+            if info["summary"] and not full:
+                print(f"  {info['summary']}")
+            if info["listing_url"] != row["url"]:
+                print(f"  Listing: {info['listing_url']}")
+        if region == "nl" and info["employer_url"] and info["employer_url"] != row["url"]:
+            print(f"  Employer link last seen: {info['employer_seen_at']}")
+            if refresh and refresh["official_result"]:
+                _print_de_refresh(refresh, row["url"], today, row["deadline"])
+        elif region in EVIDENCE_REGIONS:
             _print_de_refresh(refresh, row["url"], today, row["deadline"])
         if sups:
             print(f"  Supervisors: {', '.join(_supervisor_label(s) for s in sups)}")
@@ -2255,6 +2368,7 @@ def main():
         "--de-source", choices=("all", "universities", "maxplanck"), default="all",
         help="German sources to refresh; only used with --region de",
     )
+    scrape_cmd.add_argument("--de-board", help="Refresh only one official German board by HRK ID or key")
     scrape_cmd.add_argument(
         "--nl-source", choices=("all", "academictransfer", "employers"), default="all",
         help="Dutch sources to refresh; only used with --region nl",
@@ -2320,7 +2434,7 @@ def main():
     list_cmd.add_argument("--status", help="Status to filter by (e.g. pending, shortlisted, applied)")
     list_cmd.add_argument("--urgent", action="store_true", help="Sort active jobs by nearest application deadline")
     list_cmd.add_argument("--supervisors", action="store_true", help="List supervisor profiles instead of jobs")
-    list_cmd.add_argument("--search", help="Filter supervisors by query string (used with --supervisors)")
+    list_cmd.add_argument("--search", help="Filter supervisors, or German or Dutch jobs by title, employer, location and description")
     list_cmd.add_argument("--include-expired", action="store_true", help="Include known-closed/expired German or Dutch postings")
     list_cmd.add_argument("--verified-only", action="store_true",
                           help="Show German or Dutch ads verified at the source with an unexpired stated deadline")
@@ -2341,10 +2455,17 @@ def main():
     if args.command == "scrape":
         if min(args.max_pages, args.verify_details, args.verify_official) < 0:
             parser.error("--max-pages, --verify-details and --verify-official must be nonnegative")
+        if args.de_board and (args.region != "de" or args.de_source != "universities"
+                              or args.employer_host or args.missing_description_only or args.max_pages):
+            parser.error("--de-board requires --region de --de-source universities without other filters")
         if args.nl_employer and (args.region != "nl" or args.nl_source != "employers"):
             parser.error("--nl-employer requires --region nl --nl-source employers")
         if args.region == "de":
             with de_refresh_guard():
+                if args.de_board:
+                    if not command_scrape_german_board(args.de_board, args.verify_official):
+                        sys.exit(1)
+                    return
                 ok = True
                 if args.de_source in ("all", "maxplanck"):
                     try:

@@ -192,6 +192,25 @@ class DutchEmployerTests(unittest.TestCase):
         self.assertEqual(len(keys), len(set(keys)))
         self.assertFalse([key for key in keys if "_" in key])
 
+    def test_public_service_identity_and_exclusive_deadline(self):
+        org = "Example ministry"
+        url = "https://www.werkenvoornederland.nl/vacatures/duaal-phd-ai-OM-2026-6097"
+        config = next(c for c in employers.EMPLOYERS if c["key"] == "rijk")
+        data = {"@type": "JobPosting", "hiringOrganization": {"name": org}, "validThrough": "2027-01-11"}
+        html = (f'<script type="application/ld+json">{json.dumps(data)}</script>'
+                f'<link rel="canonical" href="{url}"><h1>Duaal PhD AI: Transformatie van complexe softwaresystemen</h1>'
+                '<span class="vacancy-publication-end">Solliciteer voor 11 januari 2027</span>')
+        jobs, _, report, _ = self.scan(config, {
+            config["url"]: f"<urlset><url><loc>{url}</loc></url></urlset>", url: html})
+        self.assertEqual(report["outcome"], "complete")
+        self.assertEqual((jobs[0]["institution"], jobs[0]["deadline"]), (org, "2027-01-10"))
+        other = {"job_id": KEY, "institution": org, "deadline": "2027-01-10",
+                 "title": "Duaal promotietraject AI-ondersteunde transformatie van complexe softwaresystemen"}
+        self.assertEqual(employers.match_postings([other], jobs)[0], {jobs[0]["job_id"]: KEY})
+        self.assertFalse(employers.match_postings([{**other, "institution": "Other ministry"}], jobs)[0])
+        self.assertFalse(employers.match_postings([{**other, "deadline": None}], jobs)[0])
+        self.assertFalse(employers.match_postings([other, {**other, "job_id": "other"}], jobs)[0])
+
     def test_titles(self):
         for title in ("PhD position in Optics", "Promovendus Optica", "PhD/Postdoc in Neuroimaging",
                       "A postdoc or PhD-student in NeuroAI", "vacatures phd postdoc in neuroimaging", "Two PhDs in Optics"):
@@ -506,6 +525,45 @@ class RefreshTests(unittest.TestCase):
         with redirect_stdout(show):
             app.command_show(KEY)
         self.assertIn("Keep my notes", show.getvalue())
+
+    def test_overview_prefers_employer_and_keeps_platform_and_different_dates(self):
+        self.rows = [vacancy(start_date="2026-11-30T23:30:00Z")]
+        self.postings = [self.employer_ad(text="Starting date: 1 April 2027. Industry partner. " * 20)]
+        self.assertTrue(self.refresh(verify_details=0))
+        job, = self.jobs()
+        info = job["overview"]
+        self.assertEqual(info["preferred_url"], self.postings[0]["url"])
+        self.assertEqual(info["listing_url"], AD)
+        self.assertEqual((info["posted"], info["start"]), ("2026-12-01", "2027-04-01"))
+        self.assertEqual(info["industry_signal"], "Industry partner")
+        self.assertEqual(len(self.jobs(search="INDUSTRY partner")), 1)
+        self.assertFalse(self.jobs(search="nonexistent phrase"))
+        self.assertEqual(job["url"], AD)
+
+    def test_overview_does_not_invent_contract_or_start(self):
+        self.assertIsNone(employers.employment_start("Applications will be reviewed starting January 8, 2027."))
+        self.assertIsNone(employers.employment_start("Apply as soon as possible."))
+        self.assertEqual(employers.employment_start("De startdatum is 1 maart 2027"), "2027-03-01")
+        self.assertEqual(employers.employment_start("Starting in June 2027"), "2027-06")
+        self.assertIsNone(employers.employment_duration("Travel for 3 months to the UK."))
+        self.assertEqual(employers.employment_duration(
+            "A 4-year period of employment. An initial 1,5 year contract."), "4-year")
+        self.assertEqual(employers.employment_duration(
+            "Een jaarcontract, daarna mogelijk verlengd met 3 jaar."), "1 year + possible 3-year extension")
+        self.assertEqual(employers.employment_duration(
+            "A 12-month contract with the prospect of a 3 year extension."), "initial 12-month")
+        self.assertEqual(employers.employment_duration("A 4-year contract. No extension."), "4-year")
+
+    def test_text_list_reports_closure_even_when_an_employer_link_exists(self):
+        self.postings = [self.employer_ad()]
+        self.assertTrue(self.refresh())
+        self.document = 410
+        self.refresh()
+        output = io.StringIO()
+        with redirect_stdout(output):
+            app.command_list(region="nl", include_expired=True)
+        self.assertIn("Employer link last seen", output.getvalue())
+        self.assertIn("AcademicTransfer page: removed", output.getvalue())
 
     def test_matched_ad_adds_link_text_and_stated_deadline_without_a_second_job(self):
         self.postings = [self.employer_ad(deadline="2099-01-30")]
