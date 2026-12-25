@@ -520,7 +520,7 @@ command, options and evidence rules as the Swiss sync.
 - **Portugal** (`pt`, [audit](pt-institution-coverage.tsv)). Only Porto and four institutes can be
   read. Most calls appear on EURAXESS and ERACareers, which do not admit automated readers.
 
-### North America and the Middle East: programmes instead of posts
+### North America, the Middle East and Asia-Pacific: programmes instead of posts
 
 Universities in these countries mostly admit doctoral students by programme and year, so there
 are few single posts to synchronise. The `programmes` command searches a list of doctoral
@@ -538,6 +538,12 @@ programmes in **all fields**:
 | `ae` | [Commission for Academic Accreditation](https://www.caa.ae/Pages/Programs/All.aspx), active PhD programmes | none |
 | `qa` | Hamad Bin Khalifa University only | Hamad Bin Khalifa University |
 | `sa` | KAUST only | KAUST |
+| `hk` | The universities' own pages | all listed universities; City University refuses automated reading |
+| `sg` | The universities' own pages | Nanyang Technological University and SUTD; only the computing schools of the National University and of Singapore Management University |
+| `cn` | [National catalogue of doctoral admissions](https://yz.chsi.com.cn/bsmlcx/) | none |
+| `tw` | [Ministry of Education, students by department](https://data.gov.tw/dataset/9622), departments with doctoral students | none |
+| `mo` | The universities' own pages | University of Macau and University of Saint Joseph |
+| `au` | [Course search of the Australian Government](https://search.studyaustralia.gov.au/courses) | none; many universities work with scholarship rounds or admit all year |
 
 - A US or Canadian programme that awarded no doctorate in 2024 is missing. Statistics Canada
   rounds its numbers to multiples of three.
@@ -546,7 +552,13 @@ programmes in **all fields**:
 - "Check the closing date by hand" means that the date is unknown, not that the programme is open.
   `programme-manual-checks.tsv` holds the page to start from and the reason for the larger universities:
   `blocked` (the site refuses automated reading), `by department`, `not found` (no list of dates found),
-  `status only` (open or closed, no date) or `partly read`.
+  `status only` (open or closed, no date), `partly read`, `unreachable`, `yearly notice` (dates are announced
+  in a notice every year), `scholarship rounds` or `rolling` (no fixed date).
+- Fields in mainland China and Taiwan are in Chinese, so search for `计算机` or `資訊`. The Chinese catalogue
+  names its year; it is the catalogue that was online when the list was made.
+- The Australian course search has no doctorate of some universities, such as Adelaide, Macquarie and Newcastle;
+  the command names their pages. Other universities enter one PhD for all fields.
+- "Main round until ...; later applications only if places remain" means that the date is that of a clearing round.
 - Dates are for an autumn start and, where a university separates them, for international
   applicants. A final date is taken before a priority date, so check funding deadlines on the page.
 - Most universities name day and month only. The year follows from the current admission season.
@@ -556,6 +568,7 @@ programmes in **all fields**:
 - Qatar University and the other Saudi universities are not covered.
 
 `python doctoral_programmes.py REGION [FILE ...]` writes a list again from the downloaded register.
+`hk`, `sg`, `mo`, `cn` and `au` need no file; `cn` takes about an hour because it reads one page a second.
 If a university cannot be read completely, its earlier rows stay, the problem is printed and the exit code is 1.
 
 ### Personal matching and digest

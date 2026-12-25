@@ -59,3 +59,56 @@ ca	University of Guelph	not found	https://www.uoguelph.ca/programs/graduate
 ae	Khalifa University Of Science And Technology	not found	https://www.ku.ac.ae/graduate-admission
 ae	Mohamed Bin Zayed University Of Artificial Intelligence	blocked	https://mbzuai.ac.ae/study/phd-program/
 qa	Qatar University	not found	https://www.qu.edu.qa/en/academics/graduate
+hk	City University of Hong Kong	blocked	https://www.cityu.edu.hk/pg/research-degree-programmes
+sg	National University of Singapore	partly read	https://nusgs.nus.edu.sg/
+sg	Singapore Management University	partly read	https://www.smu.edu.sg/programmes/postgraduate-research
+sg	Duke-NUS Medical School	blocked	https://www.duke-nus.edu.sg/education/phd-programmes
+mo	Macau University of Science and Technology	not found	https://www.must.edu.mo/en/sgs/admission/doctoral
+mo	Macao Polytechnic University	not found	https://www.mpu.edu.mo/en/
+mo	City University of Macau	unreachable	https://www.cityu.edu.mo/en/
+mo	Macao University of Tourism	not found	https://www.utm.edu.mo/en/
+cn	清华大学	yearly notice	https://yz.tsinghua.edu.cn/
+cn	北京大学	yearly notice	https://admission.pku.edu.cn/
+cn	浙江大学	unreachable	https://www.grs.zju.edu.cn/yjszs/
+cn	复旦大学	yearly notice	https://gsao.fudan.edu.cn/
+cn	上海交通大学	yearly notice	https://yzb.sjtu.edu.cn/
+cn	南京大学	yearly notice	https://yzb.nju.edu.cn/
+cn	中国科学技术大学	yearly notice	http://yz.ustc.edu.cn/
+cn	中国科学院大学	yearly notice	https://admission.ucas.ac.cn/
+cn	哈尔滨工业大学	yearly notice	https://yzb.hit.edu.cn/
+cn	武汉大学	yearly notice	https://gs.whu.edu.cn/
+cn	北京航空航天大学	yearly notice	https://yzb.buaa.edu.cn/
+cn	华南理工大学	yearly notice	https://yz.scut.edu.cn/
+cn	中山大学	blocked	https://graduate.sysu.edu.cn/zsw/
+cn	同济大学	yearly notice	https://yz.tongji.edu.cn/
+cn	东南大学	yearly notice	https://yzb.seu.edu.cn/
+cn	电子科技大学	yearly notice	https://yz.uestc.edu.cn/
+cn	北京理工大学	yearly notice	https://grd.bit.edu.cn/zsgz/
+cn	天津大学	yearly notice	https://yzb.tju.edu.cn/
+cn	华中科技大学	yearly notice	https://gszs.hust.edu.cn/
+cn	北京师范大学	yearly notice	https://yz.bnu.edu.cn/
+cn	华东师范大学	yearly notice	https://yjszs.ecnu.edu.cn/
+cn	南方科技大学	yearly notice	https://gs.sustech.edu.cn/
+tw	國立臺灣大學	yearly notice	https://admissions.ntu.edu.tw/
+tw	國立陽明交通大學	yearly notice	https://oia.nycu.edu.tw/
+tw	國立成功大學	yearly notice	https://oia.ncku.edu.tw/
+tw	國立臺灣科技大學	yearly notice	https://oia.ntust.edu.tw/
+tw	國立政治大學	yearly notice	https://oic.nccu.edu.tw/
+tw	國立中山大學	yearly notice	https://oia.nsysu.edu.tw/
+au	The University of Melbourne	not found	https://study.unimelb.edu.au/how-to-apply/graduate-research
+au	University of Sydney	by department	https://www.sydney.edu.au/study/applying/how-to-apply/postgraduate-research.html
+au	UNSW Sydney	scholarship rounds	https://www.unsw.edu.au/research/hdr/application
+au	Monash University	scholarship rounds	https://www.monash.edu/graduate-research/study/apply
+au	The University of Queensland	not found	https://study.uq.edu.au/admissions/phd-mphil-professional-doctorate
+au	The Australian National University (ANU)	not found	https://study.anu.edu.au/apply
+au	The University of Western Australia (UWA)	rolling	https://www.uwa.edu.au/study/how-to-apply/higher-degree-by-research
+au	Adelaide University	scholarship rounds	https://adelaide.edu.au/research/research-degrees/research-scholarships/
+au	Macquarie University	not found	https://www.mq.edu.au/research/phd-and-research-degrees/how-to-apply
+au	Queensland University of Technology (QUT)	scholarship rounds	https://www.qut.edu.au/research/study-with-us/how-to-apply
+au	RMIT University	scholarship rounds	https://www.rmit.edu.au/research/research-degrees/how-to-apply
+au	University of Technology Sydney (UTS)	scholarship rounds	https://www.uts.edu.au/for-students/admissions-entry/scholarships/australian-government-research-training-program-stipend
+au	Griffith University	scholarship rounds	https://www.griffith.edu.au/research-study/scholarships
+au	Curtin University	rolling	https://www.curtin.edu.au/study/research/
+au	University of Newcastle	not found	https://www.newcastle.edu.au/study/research/phd-scholarships
+au	University of Wollongong	not found	https://www.uow.edu.au/research/graduate-research/
+au	University of Tasmania	not found	https://www.utas.edu.au/research/degrees

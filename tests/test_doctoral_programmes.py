@@ -1,7 +1,10 @@
 import datetime
+import html
 import io
+import json
 import tempfile
 import unittest
+import urllib.error
 import zipfile
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -169,7 +172,116 @@ class UniversityPagesTest(unittest.TestCase):
         self.assertEqual((rows, problem), ([new, old[0]], "Yale: HTTP Error 403; 1 rows read, 1 earlier rows kept"))
 
 
+class AsiaPacificTest(unittest.TestCase):
+    today = datetime.date(2098, 12, 24)
+
+    def facts(self, rows, *names):
+        return [tuple(row[name] for name in ("field", "deadline", *names)) for row in rows]
+
+    def test_a_late_round_is_marked(self):
+        facts = dp._rounds("Main Round: 1 December 2098 Clearing Round: 31 March 2099", rf"Main Round: ({dp._DMY})", rf"Clearing Round: ({dp._DMY})")
+        self.assertEqual(facts, {"deadline": "2099-03-31", "note": "main round until 2098-12-01; later applications only if places remain"})
+        self.assertEqual(dp._rounds("Main Round: 1 December 2098", rf"Main Round: ({dp._DMY})", rf"Clearing Round: ({dp._DMY})"), {"deadline": "2098-12-01", "note": ""})
+
+    def test_chinese_university_skips_masters(self):
+        entry = "<div class='title-bg'>{}</div><div>{}</div>"
+        page = ("<div><h3>Research Programmes</h3>" + entry.format("MPhil in Law", "1 December 2098") + entry.format("MPhil-PhD in Law", "31 January 2099") + "</div>"
+                "<div><h3>Taught Programmes</h3>" + entry.format("PhD in Art", "1 June 2099") + "</div>")
+        self.assertEqual(self.facts(dp.cuhk_programmes(lambda url: page)), [("Law", "2099-01-31")])
+
+    def test_science_and_technology_uses_the_autumn_date_from_abroad(self):
+        row = "<li class='program'><a href='/pgprog/2099-00/{0}/'><div class='program-name'>{0}</div><div class='program-degree'>{1}</div></a></li>"
+        ad = ("For 2099/00 Fall Term Intake: Non-local Applicants* Full-time: 1 Jun 2099 Local Applicants Full-time: 15 Jul 2099 "
+              "For 2098/99 Spring Term Intake: Non-local Applicants* Full-time: 1 Nov 2098")
+        rows = dp.hkust_programmes(lambda url: row.format("Law", "MPhil / PhD") + row.format("Art", "MPhil") if "print_result" in url else ad, self.today)
+        self.assertEqual(self.facts(rows), [("Law", "2099-06-01")])
+
+    def test_polytechnic_keeps_doctorates_of_the_autumn(self):
+        card = ("<a class='programme' href='/x'><div class='programmes-code-and-entry-description'>{} Entry</div><div class='title'>Department of {}</div>"
+                "Application Deadline: 09 Apr 2099</a>")
+        page = card.format("Sept 2099", "Law - PhD / MPhil") + card.format("Sept 2099", "Art - MPhil") + card.format("Jan 2099", "Music - PhD")
+        self.assertEqual(self.facts(dp.polyu_programmes(lambda url: page)), [("Law", "2099-04-09")])
+
+    def test_nanyang_schools_may_have_their_own_date(self):
+        page = ("<table><tr><td><table><tr><td>Admission Intake</td><td>Opening of Application Portal</td><td>Last day</td></tr><tr><td>August (Semester 1)</td><td>1 October</td><td>31 January</td></tr></table>"
+                "<table><tr><td>Admission Intake</td><td>School</td><td>Application Deadline</td></tr><tr><td rowspan=2>August (Semester 1)</td><td>School of Humanities (SoH) School of Art (ADM)</td><td>15 November</td></tr>"
+                "<tr><td>LKCMedicine</td><td>31 December</td></tr><tr><td>January (Semester 2)</td><td>LKCMedicine</td><td>30 June</td></tr></table></td></tr></table>"
+                "<table><tr><td>Schools:</td><td>Mail</td></tr><tr><td>School of Law (LAW)</td><td></td></tr><tr><td>Lee Kong Chian School of Medicine</td><td></td></tr></table>")
+        nie = "Doctor of Philosophy Programmes 2 Nov to 30 Dec 2098"
+        self.assertEqual(self.facts(dp.ntu_programmes(lambda url: nie if url == dp.NIE else page, self.today)), [
+            ("School of Law (LAW)", "2099-01-31"), ("Lee Kong Chian School of Medicine", "2098-12-31"), ("School of Humanities (SoH)", "2098-11-15"),
+            ("School of Art (ADM)", "2098-11-15"), ("National Institute of Education (arts, education and sciences)", "2098-12-30")])
+
+    def test_macau_names_the_scholarship_date(self):
+        page = ("<table><tr><td>24 October 2098 – 30 April 2099 (2nd batch)</td></tr><tr><td>UM PhD Teaching Research Assistant PhD Programmes 3 August 2098 – 08 January 2099</td></tr></table>"
+                "<table><tr><td><a href='https://x.mo/law'>PhD in Law</a></td><td>Doctor of Education</td></tr></table>")
+        self.assertEqual(self.facts(dp.um_programmes(lambda url: page), "note", "url"), [("Law", "2099-04-30", "scholarship applications until 2099-01-08", "https://x.mo/law")])
+
+    def test_china_reads_every_page_of_the_catalogue_once_per_major(self):
+        def read(url):
+            if "dwIndex" in url:
+                return 'curYear: "2099"'.encode()
+            later = "start=20" in url
+            if "listZsdw" in url:
+                entries = [{"dwdm": "1", "dwmc": "X大学", "ssmc": "北京市"}]
+                later = True
+            else:
+                entries = [{"zydm": "0812", "zymc": "计算机"}, {"zydm": "0101", "zymc": "哲学"}][:1 + later]
+            return json.dumps({"flag": True, "msg": {"list": entries, "nextPageAvailable": not later, "startOfNextPage": 20}})
+        self.assertEqual([(row["institution"], row["field_code"], row["field"], row["year"]) for row in dp.cn_programmes(read)],
+                         [("X大学", "0812", "计算机", "2099"), ("X大学", "0101", "哲学", "2099")])
+
+    def test_taiwan_adds_up_doctoral_students_of_the_latest_year(self):
+        head = "學年度,學校代碼,學校名稱,科系代碼,科系名稱,日間∕進修別,等級別,總計,縣市名稱\n"
+        lines = ["113,1,X大學,1,法律學系,D 日,D 博士,9,30 臺北市", "114,1,X大學,1,法律學系,D 日,D 博士,5,30 臺北市", "114,1,X大學,1,法律學系,N 職,D 博士,2,30 臺北市",
+                 "114,1,X大學,2,哲學系,D 日,M 碩士,5,30 臺北市", "114,1,X大學,3,史學系,D 日,D 博士,0,30 臺北市"]
+        with tempfile.TemporaryDirectory() as folder:
+            table = Path(folder) / "tw.csv"
+            table.write_text(head + "\n".join(lines), encoding="utf-8-sig")
+            self.assertEqual([(row["field"], row["city"], row["year"], row["note"]) for row in dp.tw_programmes(table)], [("法律學系", "臺北市", 2025, "7 doctoral students")])
+
+    def test_australia_reads_all_pages_and_keeps_philosophy_doctorates(self):
+        def course(name, level="Doctor Degree (By Research)"):
+            return {"name": name, "slug": "s", "id": "1", "organisation": {"name": "X"}, "qualification": {"name": level}, "sites": [{"state_name_full": "Victoria"}]}
+        pages = {"1": [course("Doctor of Philosophy (Law)"), course("Doctor of Education")] + [course("Master of Law", "Master")] * 8,
+                 "2": [course("PhD (Architecture (Design))"), course("Doctor of Philosophy")]}
+        def read(url):
+            data = {"props": {"courses": {"meta": {"total": 12}, "data": pages[url[-1]]}}}
+            return f'<div data-page="{html.escape(json.dumps(data))}">'.encode()
+        self.assertEqual([row["field"] for row in dp.au_programmes(read)], ["Law", "Architecture (Design)", "All fields"])
+
+    def test_field_of_an_australian_doctorate(self):
+        for name, field in {"PhD": "All fields", "Doctor of Philosophy in Law": "Law", "Doctor of Philosophy, School of Computing": "School of Computing", "Doctor of Philosophy (Law) Research": "Law",
+                            "Doctor of Philosophy (Integrated) (Science)": "Integrated (Science)", "PhD and Master of Clinical Psychology": "combined with Master of Clinical Psychology"}.items():
+            self.assertEqual(dp._philosophy_field(name), field)
+
+    def test_a_dropped_connection_is_tried_again_but_a_refusal_is_not(self):
+        answers = [TimeoutError(), b"page"]
+        def read(url):
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        with patch.object(dp.time, "sleep"):
+            self.assertEqual(dp._patient(read, "https://x.edu/"), b"page")
+            answers[:] = [urllib.error.HTTPError("https://x.edu/", 403, "", {}, None), b"page"]
+            with self.assertRaises(urllib.error.HTTPError):
+                dp._patient(read, "https://x.edu/")
+
+
 class SearchTest(unittest.TestCase):
+    def test_chinese_words_are_searched(self):
+        rows = (dp._row("cn", "北京大学", "计算机科学与技术"), dp._row("cn", "清华大学", "哲学"))
+        with patch.object(dp, "load", return_value=rows):
+            self.assertEqual([row["institution"] for row in dp.search("cn", "计算机")], ["北京大学"])
+            self.assertEqual([row["field"] for row in dp.search("cn", institution="清华")], ["哲学"])
+
+    def test_unlisted_universities_are_named(self):
+        output = io.StringIO()
+        with patch.object(dp, "load", return_value=self.rows), patch.object(dp, "manual_checks", return_value={"Q": ("blocked", "https://q.edu/")}), redirect_stdout(output):
+            app.command_programmes("ca", "law")
+        self.assertIn("Q | look up its other programmes by hand (blocked): https://q.edu/", output.getvalue())
+
     rows = tuple(dp._row("ca", school, field, degrees=degrees, deadline=day) for school, field, degrees, day in (
         ("X", "Robotics Engineering", "3", ""), ("Y", "Robotics Engineering", "9", ""), ("Z", "Law", "1", "2000-01-01"), ("X", "Law", "", "2999-01-01")))
 
@@ -191,7 +303,7 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(output.getvalue().count("by hand"), 2)
 
     def test_manual_checks_name_listed_institutions(self):
-        for region in ("us", "ca", "ae"):
+        for region in ("us", "ca", "ae", "cn", "tw"):
             self.assertLessEqual(dp.manual_checks(region).keys(), {row["institution"] for row in dp.load(region)})
 
 

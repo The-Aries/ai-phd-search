@@ -1922,8 +1922,12 @@ def command_programmes(region, field="", institution="", only_open=False, limit=
         reason, page = checks.get(row["institution"], ("", ""))
         by_hand = "check the closing date by hand" + (f" ({reason}): {page}" if page else "")
         facts = (row["institution"], row["field"], row["city"], f"{row['degrees']} doctorates in {row['year']}" if row["degrees"] else "",
-                 f"closes {row['deadline']}" if row["deadline"] else by_hand, row["funding"], row["url"])
+                 f"closes {row['deadline']}" if row["deadline"] else by_hand, row["note"], row["funding"], row["url"])
         print(" | ".join(filter(None, facts)))
+    listed = {row["institution"] for row in doctoral_programmes.load(region)}
+    for name, (reason, page) in checks.items():
+        if (name not in listed or reason == "partly read") and (not institution or institution.casefold() in name.casefold()):
+            print(f"{name} | look up its other programmes by hand ({reason}): {page}")
     print(f"{len(rows)} programmes in {doctoral_programmes.REGIONS[region]}; {min(len(rows), limit or len(rows))} shown.")
 
 
