@@ -29,7 +29,7 @@ The application engine provides 10 specialised subcommands backed by SQLite (`jo
    ```bash
    ./.venv/bin/python ai_phd_search.py scrape
    ```
-2. **`update`**: Updates one or more jobs atomically in SQLite (`jobs.db`) with ATS status, deadline, title, evaluation reason, research notes, host institution, location, and/or appends a timestamped note to their audit timeline. Accepts multiple `<job_id>` arguments to update batches of jobs (e.g. multiple rejections sharing a rationale) in a single transaction. Valid statuses: `unreviewed`, `pending`, `shortlisted`, `contacted`, `applied`, `interviewing`, `offer`, `rejected`.
+2. **`update`**: Updates one or more jobs atomically in SQLite (`jobs.db`) with ATS status, deadline, title, evaluation reason, research notes, host institution, location, and/or appends a timestamped note to their audit timeline. Accepts multiple `<job_id>` arguments to update batches of jobs (e.g. multiple rejections sharing a rationale) in a single transaction. Valid statuses: `unreviewed`, `pending`, `shortlisted`, `preparing`, `contacted`, `applied`, `interviewing`, `offer`, `unsuccessful`, `rejected`.
    ```bash
    ./.venv/bin/python ai_phd_search.py update <job_id> [<job_id> ...] [--status <status>] [--reason "<reason>"] [--note "<note>"] [--deadline <YYYY-MM-DD>] [--title "<title>"] [--research-notes "<notes>"] [--institution "<institution>"] [--location "<location>"]
    ```
@@ -124,7 +124,7 @@ Follow this exact 4-step deterministic sequence:
      ```bash
      ./.venv/bin/python ai_phd_search.py update <job_id> --status pending --reason "<rationale>" [--deadline YYYY-MM-DD] [--institution "<inst>"] [--location "<loc>"]
      ```
-   - **Status Rule (`pending` vs `shortlisted`):** The closed set of valid ATS statuses is `("unreviewed", "pending", "shortlisted", "contacted", "applied", "interviewing", "offer", "rejected")`. Assign `pending` to **all** machine-accepted matches (both strong and borderline fits, noting any caveats such as stipend rate or methodological balance in `--reason`). Never use `manual_review` (which is rejected by the engine), and never auto-assign `shortlisted` — `shortlisted` is reserved strictly for projects manually approved by the user.
+   - **Status Rule (`pending` vs `shortlisted`):** The closed set of valid ATS statuses is `("unreviewed", "pending", "shortlisted", "preparing", "contacted", "applied", "interviewing", "offer", "unsuccessful", "rejected")`. Assign `pending` to **all** machine-accepted matches (both strong and borderline fits, noting any caveats such as stipend rate or methodological balance in `--reason`). Never use `manual_review` (which is rejected by the engine), and never auto-assign `shortlisted` — `shortlisted` is reserved strictly for projects manually approved by the user.
    - Include `--deadline` (standard ASCII `YYYY-MM-DD`), `--institution`, or `--location` if stated in the description but missing from the header, and run `./.venv/bin/python ai_phd_search.py supervisor <job_id> ...` if a supervisor is named in the advert.
 4. **Step 4 (`list --urgent` & Digest):** Run `./.venv/bin/python ai_phd_search.py list --urgent` with the same region (`BypassSandbox: false`) and render the **Standard Output Template** below.
 

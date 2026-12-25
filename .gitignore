@@ -34,3 +34,6 @@ de-university-sources.local.json
 
 # Logs and status of the daily sync
 /sync/
+
+# Words that mark positions in the dashboard
+/dashboard-keywords.json

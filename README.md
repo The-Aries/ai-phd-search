@@ -305,6 +305,23 @@ WantedBy=timers.target
 Enable it with `systemctl --user enable --now ai-phd-search-sync.timer`. `loginctl enable-linger` keeps it
 running without a login.
 
+### Dashboard
+
+```bash
+./.venv/bin/python dashboard/server.py --data-dir /path/to/data
+```
+
+Open `http://127.0.0.1:8780/`. The page is in Chinese. It lists open positions with filters, the doctoral programmes,
+the user's applications with what is due in the next 14 days, and the sources that the last sync could not read.
+
+- The server listens on this computer only and refuses requests from other websites. It has no login, so do not
+  bind it to another address. From another computer, use `ssh -N -L 8780:127.0.0.1:8780 HOST`.
+- Status, next step, notes and an own closing date are stored in `jobs.db`. The sync does not write to them, and a
+  position with such a record stays visible after its ad is gone.
+- A programme that is saved becomes a record in the same table, so it stays when the lists are made again.
+- `DATA/dashboard-keywords.json` holds the words that mark a position as close to the user's interests. Edit them on the page.
+- The broad field of a position is guessed from words in its title or text.
+
 ### Germany job data sync without an agent
 
 Run the Germany CLI from the repository root. It discovers postings, follows

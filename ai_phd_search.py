@@ -159,6 +159,14 @@ CREATE TABLE IF NOT EXISTS timeline (
     note                    TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS applications (
+    job_id                  TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+    next_step               TEXT NOT NULL DEFAULT '',
+    next_date               TEXT NOT NULL DEFAULT '',
+    notes                   TEXT NOT NULL DEFAULT '',
+    updated_at              TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS scrape_runs (
     id                      INTEGER PRIMARY KEY AUTOINCREMENT,
     ran_at                  TEXT NOT NULL,
@@ -239,8 +247,8 @@ JOB_COLUMNS = (
 SUPERVISOR_COLUMNS = ("academic_title", "email", "department", "profile_url", "research_notes")
 
 VALID_STATUSES = (
-    "unreviewed", "pending", "shortlisted", "contacted",
-    "applied", "interviewing", "offer", "rejected",
+    "unreviewed", "pending", "shortlisted", "preparing", "contacted",
+    "applied", "interviewing", "offer", "unsuccessful", "rejected",
 )
 
 def validate_status(status):
@@ -372,6 +380,62 @@ def update_job(conn, job_id, **fields):
 def delete_job(conn, job_id):
     canon_id = get_canonical_job_id(conn, job_id)
     return conn.execute("DELETE FROM jobs WHERE id = ?", (canon_id,)).rowcount == 1
+
+APPLICATION_FIELDS = ("next_step", "next_date", "notes")
+
+
+def get_application(conn, job_id):
+    """The user's own plan for a job; no refresh writes to it."""
+    row = conn.execute("SELECT next_step, next_date, notes FROM applications WHERE job_id = ?", (job_id,)).fetchone()
+    return dict(row) if row else dict.fromkeys(APPLICATION_FIELDS, "")
+
+
+def save_application(conn, job_id, **fields):
+    values = {**get_application(conn, job_id), **{name: fields[name] for name in APPLICATION_FIELDS if name in fields}}
+    conn.execute("INSERT OR REPLACE INTO applications (next_step, next_date, notes, job_id, updated_at) VALUES (?, ?, ?, ?, ?)",
+                 (*(values[name] for name in APPLICATION_FIELDS), job_id, now_iso()))
+
+
+def lock_fields(conn, job_id, fields):
+    """Keep values that the user has set from being replaced by the next refresh."""
+    if any(row["source"] in EVIDENCE_SOURCES for row in get_job_postings(conn, job_id)):
+        conn.executemany("INSERT OR IGNORE INTO de_manual_job_fields VALUES (?, ?)",
+                         [(job_id, field) for field in DE_MANAGED_FIELDS if field in fields])
+
+
+def job_region(source):
+    """Region code of a source, or None when no region claims it."""
+    if source.startswith("programme:"):
+        return source.partition(":")[2]
+    return next((region for region in EVIDENCE_REGIONS if source.split(":", 1)[0] in REGION_SOURCES[region]), None)
+
+
+def all_jobs(conn):
+    """Every job with the user's plan, the state of its ad and the start of its text."""
+    return [dict(row) for row in conn.execute(
+        "SELECT j.id, j.source, j.title, j.url, j.institution, j.location, j.deadline, j.status, j.created_at, "
+        "substr(j.description, 1, 1500) AS excerpt, a.next_step, a.next_date, a.notes, "
+        "CASE WHEN r.official_url = j.url THEN r.official_result END AS ad_state, "
+        "(SELECT group_concat(i.subjects, '; ') FROM job_postings p JOIN de_listing_info i USING(source, external_id) "
+        "WHERE p.job_id = j.id) AS subjects "
+        "FROM jobs j LEFT JOIN applications a ON a.job_id = j.id LEFT JOIN de_job_refresh r ON r.job_id = j.id"
+    )]
+
+
+def job_overview(conn, job):
+    """Start, duration and summary of one job as the regional exports give them."""
+    region = job_region(job["source"])
+    if region not in EVIDENCE_REGIONS:
+        return {}
+    if region == "nl":
+        row = conn.execute("SELECT i.posted FROM job_postings p JOIN nl_listing_info i USING(source, external_id) "
+                           "WHERE p.job_id = ? ORDER BY p.scraped_at DESC", (job["id"],)).fetchone()
+        return dutch_employers.overview(job, get_job_postings(conn, job["id"]), row["posted"] if row else None)
+    row = conn.execute("SELECT p.url, i.posted, i.subjects FROM job_postings p JOIN de_listing_info i USING(source, external_id) "
+                       "WHERE p.job_id = ? ORDER BY i.posted DESC", (job["id"],)).fetchone()
+    info = dict(row) if row else {}
+    return german_universities.overview(job, info or None) if region == "de" else EMPLOYER_REGIONS[region].overview(job, info.get("posted"))
+
 
 def add_timeline(conn, job_id, note, timestamp=None, touch=True):
     canon_id = get_canonical_job_id(conn, job_id)
@@ -1540,7 +1604,7 @@ def is_tracked(conn, key):
     row = conn.execute("SELECT status, reason, research_notes FROM jobs WHERE id = ?", (key,)).fetchone()
     return row["status"] != "unreviewed" or bool(row["reason"] or row["research_notes"]) or any(
         conn.execute(f"SELECT 1 FROM {table} WHERE job_id = ? LIMIT 1", (key,)).fetchone()
-        for table in ("timeline", "job_supervisors", "de_manual_job_fields")
+        for table in ("timeline", "job_supervisors", "de_manual_job_fields", "applications")
     )
 
 
@@ -1974,9 +2038,7 @@ def command_update(job_ids, status=None, note=None, deadline=None, title=None,
         for jid in job_id_list:
             update_job(conn, jid, **fields)
             key = get_canonical_job_id(conn, jid)
-            if any(row["source"] in EVIDENCE_SOURCES for row in get_job_postings(conn, key)):
-                conn.executemany("INSERT OR IGNORE INTO de_manual_job_fields VALUES (?, ?)",
-                                 [(key, field) for field in DE_MANAGED_FIELDS if field in fields])
+            lock_fields(conn, key, fields)
             if note:
                 add_timeline(conn, jid, note)
 
@@ -2077,6 +2139,10 @@ def merge_job_rows(conn, k_id, d_id):
         "INSERT OR IGNORE INTO de_manual_job_fields SELECT ?, field FROM de_manual_job_fields WHERE job_id = ?",
         (k_id, d_id),
     )
+    kept, moved = get_application(conn, k_id), get_application(conn, d_id)
+    if any(moved.values()):
+        both = "\n\n".join(dict.fromkeys(filter(None, (kept["notes"], moved["notes"]))))
+        save_application(conn, k_id, **{name: kept[name] or moved[name] for name in ("next_step", "next_date")}, notes=both)
     keep_refresh = conn.execute("SELECT * FROM de_job_refresh WHERE job_id = ?", (k_id,)).fetchone()
     dup_refresh = conn.execute("SELECT * FROM de_job_refresh WHERE job_id = ?", (d_id,)).fetchone()
     if dup_refresh and not keep_refresh:

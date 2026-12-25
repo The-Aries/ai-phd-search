@@ -201,7 +201,7 @@ class TestAIPhDSearchCLI(TrackerTestCase):
             ai_phd_search.validate_status("manual_review")
         self.assertEqual(cm.exception.code, 1)
         self.assertIn("Error: Invalid status 'manual_review'.", mock_stderr.getvalue())
-        self.assertIn("Valid statuses: unreviewed, pending, shortlisted, contacted, applied, interviewing, offer, rejected.", mock_stderr.getvalue())
+        self.assertIn("Valid statuses: unreviewed, pending, shortlisted, preparing, contacted, applied, interviewing, offer, unsuccessful, rejected.", mock_stderr.getvalue())
 
     @patch('sys.stderr', new_callable=io.StringIO)
     def test_command_update_invalid_status(self, mock_stderr):
