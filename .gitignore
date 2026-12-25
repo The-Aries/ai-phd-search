@@ -31,3 +31,6 @@ de-coverage.csv
 de-coverage.*.tmp
 de-university-sources.local.json
 .de-refresh.lock
+
+# Logs and status of the daily sync
+/sync/

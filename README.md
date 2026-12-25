@@ -265,6 +265,46 @@ application history before implementing region-specific automation.
 
 ## Scheduled Runs & Daily Automation
 
+### All countries in one daily run
+
+`daily_sync.py` refreshes the 16 countries below one after another, without an agent or a browser:
+
+```bash
+./.venv/bin/python daily_sync.py --data-dir /path/to/data
+./.venv/bin/python daily_sync.py --data-dir /path/to/data --region no --region se
+```
+
+- `DATA/sync/status.md` lists the sources read, those not or only partly read, and new positions.
+- `DATA/sync/REGION.log` is the last log of a region. One region that fails or takes more than 90 minutes
+  does not stop the others.
+- The exit code is 1 when a region ends without a result or a source could not be read for three days, so a
+  site that changes its layout does not go unnoticed. Single ads that cannot be read do not count.
+  Delete a source from `DATA/sync/state.json` after removing it from the code.
+- The United Kingdom is not included, because its sources need a browser. Doctoral programmes are lists
+  that are renewed once a season.
+
+On Linux, a systemd user timer can start it. Put `pdftotext` (Poppler) on the `PATH` of the service:
+
+```ini
+# ~/.config/systemd/user/ai-phd-search-sync.service
+[Service]
+Type=oneshot
+WorkingDirectory=/path/to/ai-phd-search
+ExecStart=/path/to/ai-phd-search/.venv/bin/python daily_sync.py
+TimeoutStartSec=6h
+
+# ~/.config/systemd/user/ai-phd-search-sync.timer
+[Timer]
+OnCalendar=*-*-* 05:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+Enable it with `systemctl --user enable --now ai-phd-search-sync.timer`. `loginctl enable-linger` keeps it
+running without a login.
+
 ### Germany job data sync without an agent
 
 Run the Germany CLI from the repository root. It discovers postings, follows

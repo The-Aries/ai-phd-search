@@ -1,5 +1,6 @@
 import json
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.error import HTTPError
 
@@ -89,6 +90,22 @@ class PdfTest(unittest.TestCase):
         with patch.object(at, "_read_pdf", return_value=document):
             return at.pdf_ads(reader({config["url"]: page,
                                       "https://boku.ac.at/fileadmin/data/H01000/mitteilungsblatt-jobs/2099/RN1.pdf": "%PDF"}), config, TODAY)
+
+    def test_a_readable_file_gives_text_and_date(self):
+        config = employer("boku")
+        url = "https://boku.ac.at/fileadmin/data/H01000/mitteilungsblatt-jobs/2099/RN1.pdf"
+        page = f'<a href="{url}">Universitätsassistent*in ohne Doktorat</a>'
+
+        def scan(closing):
+            text = f"{BODY}\nBewerbungsfrist: {closing}\n".encode()
+            with (patch("german_vacancy_checks.shutil.which", return_value="pdftotext"),
+                  patch("german_vacancy_checks.subprocess.run", return_value=SimpleNamespace(stdout=text))):
+                return at.pdf_ads(reader({config["url"]: page, url: "%PDF"}), config, TODAY)
+
+        ads, _, failures = scan("31.01.2099")
+        self.assertEqual(([ad["deadline"] for ad in ads], failures), (["2099-01-31"], []))
+        self.assertIn("dissertation", ads[0]["description"])
+        self.assertEqual(scan("31.12.2098")[::2], ([], []))
 
     def test_an_unread_file_is_kept_only_when_its_title_names_a_phd_post(self):
         ads, _, failures = self.scan("Wissenschaftliche*r Mitarbeiter*in ohne Doktorat", {})

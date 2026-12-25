@@ -541,6 +541,9 @@ def scan_employer(config, reader=None, known=(), tracked=(), today=None):
     except (OSError, ValueError) as err:
         return [], {}, {"key": config["key"], "outcome": "failed", "listed": 0, "phd": 0, "stale": 0,
                         "failures": [f"{config['key']}: {err}"]}
+    except Exception as err:  # An error in the reader of one source must not lose the other sources of the country.
+        return [], {}, {"key": config["key"], "outcome": "failed", "listed": 0, "phd": 0, "stale": 0,
+                        "failures": [f"{config['key']}: {type(err).__name__}: {err}"]}
     current = {job["job_id"] for job in jobs}
     checks = {ad["job_id"]: recheck(read, config, ad, today) for ad in tracked
               if ad["job_id"].startswith(f"{config.get('prefix', 'nl')}_{config['key']}_") and ad["job_id"] not in current}

@@ -179,6 +179,12 @@ class SiteReader:
 
 
 class DutchEmployerTests(unittest.TestCase):
+    def test_an_error_in_one_reader_is_reported_as_a_failed_source(self):
+        def scan(read, config, today):
+            raise TypeError("wrong type")
+        jobs, _, report = employers.scan_employer({"key": "example", "name": "Example", "scan": scan}, lambda *_, **__: b"", today=TODAY)
+        self.assertEqual((jobs, report["outcome"], report["failures"]), ([], "failed", ["example: TypeError: wrong type"]))
+
     base = "https://jobs.example.nl"
 
     def scan(self, config, pages, **options):

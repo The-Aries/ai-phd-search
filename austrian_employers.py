@@ -4,6 +4,7 @@ Most Austrian PhD positions are advertised as university assistant posts ("prae 
 are identical, so the title kept here also names the institute.
 """
 
+import datetime as dt
 import functools
 import json
 import re
@@ -175,10 +176,12 @@ def pdf_ads(read, config, today):
             continue
         found = {}
         try:
-            found = _read_pdf(read(url), title, today, normalized, calendar_date, identified=True)
+            found = _read_pdf(read(url), title, dt.date.fromisoformat(today), normalized, calendar_date, identified=True)
         except (OSError, ValueError) as err:
             if named:
                 failures.append(f"{config['key']}: {url}: {err}")
+        if found.get("result") in ("applications_closed", "deadline_passed"):
+            continue
         text = found.get("description") or ""
         if text and not (is_doctoral(title) or states_track(" ".join(text.split()))):
             continue
